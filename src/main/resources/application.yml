@@ -66,6 +66,12 @@ promptguard:
     # Optional: a fixed API key for the first admin (must start with "pg_").
     # If empty, a random key is generated on first startup and printed in the log once.
     admin-api-key: ${BOOTSTRAP_ADMIN_API_KEY:}
+    # Optional: first dashboard password for admin@promptguard.local (only used while it has none)
+    admin-password: ${BOOTSTRAP_ADMIN_PASSWORD:}
+
+  session:
+    # How long a dashboard login stays valid
+    hours: 8
 
   rate-limit:
     # Max gateway requests per user per minute (token bucket: short bursts allowed up to this number)

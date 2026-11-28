@@ -139,6 +139,7 @@ Phase 3 added `gateway/` (with `gateway/provider/`) and the shared `ProtectionSe
 Phase 4 added `limits/` (rate limiter, budgets), `config/` (Clock bean), usage reports, audit search and the keyword detector (see [07-phase4-walkthrough.md](07-phase4-walkthrough.md)). Since V3, `audit_logs` also has `team_id`, a snapshot of the user's team at request time.
 Phase 5 added `cache/` and `sync/`, the `AiRouter` (failover + circuit breakers) and a third container, **Redis**, used for the response cache, shared rate limits and keyword sync. Redis is optional: when it's down, the app falls back to in-memory behavior (see [08-phase5-walkthrough.md](08-phase5-walkthrough.md)).
 Phase 6 added `config/OpenApiConfig` (Swagger), integration tests in `src/test/java/com/promptguard/it/` (Testcontainers), the CI workflow in `.github/workflows/ci.yml` and `scripts/demo.ps1` (see [09-phase6-walkthrough.md](09-phase6-walkthrough.md)).
+The dashboard extra added email + password login (`AuthService`, `SessionService`, table `user_sessions` in V5) and a static UI in `src/main/resources/static/dashboard/`. The auth filter now accepts two kinds of bearer token: `pg_` API keys and `pgs_` session tokens, both hashed and checked against the same role rules (see [10-dashboard-walkthrough.md](10-dashboard-walkthrough.md)).
 
 ---
 

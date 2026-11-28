@@ -135,8 +135,17 @@ Tick each box `[x]` when it is done. Every phase ends with code that **runs** an
 - [x] README rewrite: features, architecture diagram, quick start, API table
 - [x] Walkthrough: [docs/09-phase6-walkthrough.md](docs/09-phase6-walkthrough.md)
 
+## Extra: dashboard login + admin UI ✅
+- [x] Email + password login (BCrypt cost 12, 72-byte limit), timing-safe, one error message
+- [x] Revocable session tokens (`pgs_...`, hashed in `user_sessions`, 8 h, hourly cleanup), Flyway V5
+- [x] Brute-force protection (5 attempts/min per email) with memory-safe cleanup
+- [x] First admin password from `BOOTSTRAP_ADMIN_PASSWORD`; others via `PUT /api/v1/me/password`
+- [x] Dashboard (plain HTML/CSS/JS): Overview, Try a prompt, Audit log, Usage, Policies, Keywords, Users, Account
+- [x] Strict Content-Security-Policy, XSS-safe rendering, no inline scripts
+- [x] 213 tests (197 unit + 16 integration); checked in a real browser
+- [x] Walkthrough: [docs/10-dashboard-walkthrough.md](docs/10-dashboard-walkthrough.md)
+
 ## Backlog: optional extras (pick any)
-- [ ] Dashboard login with email + password (BCrypt) + simple admin UI
 - [ ] Approval workflow (blocked prompt → "request exception" → manager approves)
 - [ ] Real-time alerts + user risk score (`@Async`, Spring events)
 - [ ] Monthly compliance report (CSV / PDF)

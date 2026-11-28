@@ -9,14 +9,14 @@ Everything you need to present this project: the pitch, the demo, the design dec
 > "Companies want employees to use AI tools, but people paste customer data, card numbers and API keys into ChatGPT. Many companies respond by banning AI.
 > I built **PromptGuard**, a gateway that sits between employees and AI providers. It **masks sensitive data before the AI sees it and restores it in the answer**, so people get full, useful replies with zero exposure. It also blocks forbidden data and prompt-injection attacks, controls cost with team budgets and rate limits, keeps a full audit trail, and fails over between AI providers.
 > It's a **drop-in replacement for the OpenAI API**: companies change one URL.
-> It's built with **Java 21 and Spring Boot**, PostgreSQL, Redis and Docker, with 194 automated tests including integration tests against real databases."
+> It's built with **Java 21 and Spring Boot**, PostgreSQL, Redis and Docker, has an admin dashboard, and 213 automated tests including integration tests against real databases."
 
 ## 2. The 2-minute version (add these)
 
 - **The clever part:** reversible masking. `john@acme.com` becomes `<EMAIL_1>` for the AI, and the answer's `<EMAIL_1>` becomes `john@acme.com` again for the user. The same value always gets the same token, so the AI can still reason about "the same person".
 - **Security layers:** API-key auth with role-based access, a configurable policy per data type (ALLOW / MASK / BLOCK), prompt-injection detection that trusts the company's system prompt but not user text, and scanning of the AI's **answer** for data it leaked itself.
 - **Operations:** monthly team budgets, per-user rate limiting (token bucket, shared via Redis with an atomic Lua script), usage reports, circuit breakers with failover between providers, a Redis cache keyed by the *masked* prompt.
-- **Quality:** layered architecture, Flyway migrations, 182 unit + 12 integration tests (Testcontainers), CI on GitHub Actions, Swagger docs, everything runs with `docker compose up`.
+- **Quality:** layered architecture, Flyway migrations, 197 unit + 16 integration tests (Testcontainers), CI on GitHub Actions, Swagger docs, everything runs with `docker compose up`.
 
 ---
 
@@ -40,7 +40,13 @@ Press Enter between steps and narrate:
 | 5 Cache | "John and Jane send the same request. The second is a cache hit, and Jane still gets *her* email, because the cache key is the masked prompt. No secrets in Redis." |
 | 6 Cost | "Budget status, usage per user, and provider health with circuit breaker state." |
 
-Then open `http://localhost:8080/swagger-ui.html` to show the generated API docs.
+Then open **http://localhost:8080** and sign in to the dashboard:
+- **Audit log:** "every request, prompts stored masked. Blocked ones never reached the AI."
+- **Try a prompt:** paste something with an email and a card number, and show the highlighted tokens and BLOCK.
+- **Policies:** switch CREDIT_CARD to MASK, re-run the prompt, and the decision changes instantly. Switch it back.
+- **Users:** create a user, and point out that the key is shown once because only its hash is stored.
+
+Finally `http://localhost:8080/swagger-ui.html` for the generated API docs.
 
 **If something fails during the demo:** stay calm, run `docker compose ps` and `docker compose logs app`. Debugging live is also a skill they're evaluating.
 
@@ -152,6 +158,12 @@ CSRF abuses cookies a browser sends automatically. We authenticate with a header
 **How do you store API keys? Passwords?**
 Keys: SHA-256 hash, shown once at creation. Passwords would use BCrypt (slow and salted), because humans choose weak passwords.
 
+**How does dashboard login work? Why not JWT?**
+Email + password checked with BCrypt, then a random `pgs_` session token whose SHA-256 hash is stored in the database (8 h expiry). Unlike a JWT, it can be revoked instantly: logout deletes the row. The token goes in a header like API keys, so CSRF can't happen, and a strict Content-Security-Policy plus text-only DOM rendering protect against XSS.
+
+**How do you protect the login itself?**
+5 attempts per minute per email (429 + Retry-After), the same error for unknown email and wrong password, and BCrypt runs even for unknown emails so response time doesn't reveal which accounts exist (timing attack). The attempt counters are cleaned up so random emails can't exhaust memory.
+
 **How do you stop prompt injection? Is it perfect?**
 Regex heuristics on user text only, blocked by policy. Not perfect: attackers can rephrase. Real defense is layered (least privilege for the AI, scanning outputs, human review for risky actions).
 
@@ -181,13 +193,13 @@ Saying these confidently is a strength:
 - **Regex detection** has false positives/negatives. Next step: add an ML-based PII detector behind the same `Detector` interface.
 - **Budget is a soft limit** (concurrent requests can overshoot slightly). Exact version: reserve-then-settle with locking.
 - **Single tenant.** Multi-tenancy needs a tenant id on every table and request.
-- **No dashboard UI yet:** API + Swagger only.
+- **Dashboard is plain JavaScript:** fine at this size; a bigger UI would move to React/Vue with a build step.
 
 ---
 
 ## 9. Numbers to remember
 - **7 phases**, built incrementally, each one committed to Git
-- **194 tests** (182 unit + 12 integration), CI on every push
-- **4 Flyway migrations**, **3 containers** (app, PostgreSQL, Redis)
+- **213 tests** (197 unit + 16 integration), CI on every push
+- **5 Flyway migrations**, **3 containers** (app, PostgreSQL, Redis)
 - **7 detector types** (email, phone, card + Luhn, API key, national ID, custom keywords, prompt injection)
 - Failover in **0.02 s** once a provider's circuit is open

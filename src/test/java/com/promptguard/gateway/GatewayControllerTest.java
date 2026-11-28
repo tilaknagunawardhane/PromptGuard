@@ -52,6 +52,8 @@ class GatewayControllerTest {
     @MockitoBean
     private AppUserRepository userRepository;
     @MockitoBean
+    private com.promptguard.security.SessionService sessionService;   // the auth filter needs it since the dashboard login was added
+    @MockitoBean
     private GatewayService gatewayService;
 
     private String key;

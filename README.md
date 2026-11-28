@@ -31,6 +31,7 @@ Card numbers, API keys, "ignore previous instructions..." → blocked before rea
 | 💰 **Cost control** | Monthly team budgets, per-user rate limits (token bucket, shared via Redis) |
 | 📊 **Visibility** | Audit log (masked prompts only) with search, usage reports by team / user / model |
 | 👥 **Security** | API keys (hashed), roles, deny-by-default access rules, data-level authorization |
+| 🖥️ **Admin dashboard** | Email + password login (BCrypt, revocable sessions, brute-force protection); overview, audit log, usage, policies, keywords, users, prompt playground |
 
 ## Architecture
 
@@ -63,11 +64,12 @@ Java 21 · Spring Boot 3.5 · Spring Security · Spring Data JPA (Hibernate) · 
    ```powershell
    docker compose up --build -d
    ```
-3. Watch the 3-minute demo of every feature:
+3. Open the **dashboard**: **http://localhost:8080** → sign in as `admin@promptguard.local` with `BOOTSTRAP_ADMIN_PASSWORD` from `.env`.
+4. Watch the 3-minute demo of every feature:
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\scripts\demo.ps1
    ```
-4. Explore the API: **http://localhost:8080/swagger-ui.html** → *Authorize* → paste your `pg_` key.
+5. Explore the API: **http://localhost:8080/swagger-ui.html** → *Authorize* → paste your `pg_` key.
 
 | Command | What it does |
 |---|---|
@@ -86,8 +88,8 @@ OPENAI_API_KEY=sk-...
 then `docker compose up -d`. Employees only ever hold their own `pg_` key, never the company's OpenAI key.
 
 ### Authentication
-Every call (except health and API docs) needs `Authorization: Bearer pg_...`.
-The first admin (`admin@promptguard.local`) uses `BOOTSTRAP_ADMIN_API_KEY` from `.env`. Admins create users with `POST /api/v1/users`; the new key is shown **once**.
+- **Tools and scripts:** `Authorization: Bearer pg_...` (API key). The first admin's key is `BOOTSTRAP_ADMIN_API_KEY` in `.env`; admins create users (dashboard *Users* tab or `POST /api/v1/users`), and each new key is shown **once**.
+- **Dashboard:** email + password. The first admin's password is `BOOTSTRAP_ADMIN_PASSWORD` in `.env`. Other users set theirs once with their API key: `PUT /api/v1/me/password {"newPassword":"..."}`. Login returns a session token (`pgs_...`, 8 hours) used the same way.
 
 **Lost the admin key?** Delete the bootstrap admin and restart; it's recreated with the key from `.env`:
 ```powershell
@@ -105,6 +107,9 @@ docker compose restart app
 |---|---|---|---|
 | GET | `/actuator/health` | public | `{"status":"UP"}` |
 | GET | `/swagger-ui.html`, `/v3/api-docs` | public | interactive docs / OpenAPI spec |
+| GET | `/` → `/dashboard/` | public (data needs login) | admin dashboard |
+| POST | `/api/v1/auth/login`, `/api/v1/auth/logout` | public / logged in | dashboard session (`pgs_` token) |
+| PUT | `/api/v1/me/password` | any user | set or change your dashboard password |
 | POST | `/v1/chat/completions` | any user | **the gateway** (OpenAI format): 400 blocked · 429 rate limit/budget · 502 all providers failed |
 | POST | `/api/v1/scan` | any user | detection + decision without calling an AI |
 | GET | `/api/v1/me` | any user | your profile |
@@ -126,9 +131,9 @@ docker compose restart app
 ---
 
 ## Quality
-- **194 automated tests:** 182 unit tests (JUnit 5, Mockito, AssertJ, parameterized and concurrency tests, MockMvc web tests) + 12 integration tests booting the whole app against real PostgreSQL and Redis (Testcontainers)
+- **213 automated tests:** 197 unit tests (JUnit 5, Mockito, AssertJ, parameterized and concurrency tests, MockMvc web tests) + 16 integration tests booting the whole app against real PostgreSQL and Redis (Testcontainers)
 - **CI:** GitHub Actions runs every test and builds the Docker image on each push
-- **Schema** versioned with Flyway (4 migrations); Hibernate only validates
+- **Schema** versioned with Flyway (5 migrations); Hibernate only validates
 - **Layered architecture:** controller → service → repository, DTOs at the edges
 
 ## Project structure
@@ -148,7 +153,8 @@ src/main/java/com/promptguard/
 ├── dto/          request/response records
 ├── config/       Clock, OpenAPI
 └── exception/    custom exceptions + global error handler
-src/main/resources/db/migration/   Flyway V1–V4
+src/main/resources/db/migration/   Flyway V1–V5
+src/main/resources/static/dashboard/  admin UI (HTML + CSS + plain JavaScript)
 src/test/java/.../it/              integration tests (Testcontainers)
 scripts/demo.ps1                   live demo
 ```
@@ -165,7 +171,8 @@ scripts/demo.ps1                   live demo
   [Phase 3: gateway](docs/06-phase3-walkthrough.md) ·
   [Phase 4: budgets + reports](docs/07-phase4-walkthrough.md) ·
   [Phase 5: injection, failover, Redis](docs/08-phase5-walkthrough.md) ·
-  [Phase 6: tests, CI, docs](docs/09-phase6-walkthrough.md)
+  [Phase 6: tests, CI, docs](docs/09-phase6-walkthrough.md) ·
+  [Dashboard login + UI](docs/10-dashboard-walkthrough.md)
 
 ## Known limitations
-No streaming responses yet · regex-based detection (false positives/negatives possible) · budget is a soft limit · single tenant · no dashboard UI (API + Swagger). See [INTERVIEW.md §8](docs/INTERVIEW.md#8-honest-limitations-and-what-youd-do-next).
+No streaming responses yet · regex-based detection (false positives/negatives possible) · budget is a soft limit · single tenant · login throttling is per instance. See [INTERVIEW.md §8](docs/INTERVIEW.md#8-honest-limitations-and-what-youd-do-next).

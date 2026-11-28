@@ -48,11 +48,19 @@ public class ApiKeyService {
      * @return a new key like {@code pg_Xb3k...} (shown to the user ONCE, never stored)
      */
     public String generateKey() {
+        return generateToken(PREFIX);
+    }
+
+    /**
+     * A random secret with the given prefix: {@code pg_} for API keys, {@code pgs_} for
+     * dashboard sessions (the prefix tells the auth filter which kind it is).
+     */
+    public String generateToken(String prefix) {
         byte[] bytes = new byte[KEY_BYTES];
         secureRandom.nextBytes(bytes);   // fill the array with random bytes
         // Base64 URL-safe encoding turns bytes into text using A-Z a-z 0-9 - _ (no + / =),
         // so the key is safe in headers, URLs and JSON.
-        return PREFIX + Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        return prefix + Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
     /**

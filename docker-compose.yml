@@ -45,6 +45,8 @@ services:
       # Read from the .env file next to this file (git-ignored). See .env.example.
       # ${NAME:-} = use NAME if set, otherwise empty (then a random key is generated and logged once).
       BOOTSTRAP_ADMIN_API_KEY: ${BOOTSTRAP_ADMIN_API_KEY:-}
+      # First dashboard password for the bootstrap admin (only used while it has no password)
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
       # AI providers to try, in order: "mock", "openai" or "openai,mock" (failover).
       # Falls back to the older AI_PROVIDER setting, then to "mock".
       AI_ROUTING: ${AI_ROUTING:-${AI_PROVIDER:-mock}}

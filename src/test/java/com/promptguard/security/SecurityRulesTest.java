@@ -53,6 +53,10 @@ class SecurityRulesTest {
     @MockitoBean
     private AppUserRepository userRepository;
     @MockitoBean
+    private com.promptguard.security.SessionService sessionService;   // the auth filter needs it since the dashboard login was added
+    @MockitoBean
+    private AuthService authService;   // MeController needs it (password change)
+    @MockitoBean
     private ScanService scanService;
     @MockitoBean
     private PolicyService policyService;
@@ -114,6 +118,21 @@ class SecurityRulesTest {
     @Test
     void deactivatedUserGives401() throws Exception {
         mockMvc.perform(get("/api/v1/users").header(HttpHeaders.AUTHORIZATION, bearer(deactivatedKey)))
+                .andExpect(status().isUnauthorized());
+    }
+
+    // ---------- dashboard session tokens ----------
+
+    @Test
+    void dashboardSessionTokenWorksLikeAnApiKeyWithTheSameRoleRules() throws Exception {
+        when(sessionService.authenticate("pgs_valid_session"))
+                .thenReturn(Optional.of(new AuthenticatedUser(9L, "c@acme.com", Role.COMPLIANCE_OFFICER, null)));
+
+        mockMvc.perform(get("/api/v1/policies").header(HttpHeaders.AUTHORIZATION, bearer("pgs_valid_session")))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/users").header(HttpHeaders.AUTHORIZATION, bearer("pgs_valid_session")))
+                .andExpect(status().isForbidden());   // same role rules as API keys
+        mockMvc.perform(get("/api/v1/policies").header(HttpHeaders.AUTHORIZATION, bearer("pgs_unknown")))
                 .andExpect(status().isUnauthorized());
     }
 
