@@ -91,14 +91,18 @@ Tick each box `[x]` when it is done. Every phase ends with code that **runs** an
 
 ---
 
-## Phase 4: Budgets, limits, reports
+## Phase 4: Budgets, limits, reports ✅
 **Goal:** Control cost and give managers visibility.
 
-- [ ] Monthly budget per team: block requests when it is exceeded
-- [ ] Rate limiting per user (e.g. 60 requests / minute)
-- [ ] Usage API: spending per team / user / model
-- [ ] Audit log search API: add filters (user, date, outcome) to the paginated list from Phase 3
-- [ ] Custom company keywords (e.g. secret project names) as a detector
+- [x] Monthly budget per team (0 = unlimited): 429 `insufficient_quota` when spent; budget status + update endpoints
+- [x] Rate limiting per user (token bucket, default 60/min): 429 + `Retry-After`
+- [x] `audit_logs.team_id` snapshot + `(team_id, created_at)` index (Flyway V3)
+- [x] Usage API: requests, blocked, tokens, cost per team / user / model, date range, totals
+- [x] Data-level authorization: TEAM_ADMIN only sees their own team's usage and budget
+- [x] Audit log search: filters (user, team, outcome, decision, from, to) with JPA Specifications
+- [x] Custom company keywords: detector with cached pattern + management API
+- [x] 147 tests passing (incl. a 50-thread concurrency test)
+- [x] Walkthrough: [docs/07-phase4-walkthrough.md](docs/07-phase4-walkthrough.md)
 
 **What you learn:** `BigDecimal` for money, JPQL queries, pagination, the Streams API, concurrency basics.
 
@@ -110,6 +114,7 @@ Tick each box `[x]` when it is done. Every phase ends with code that **runs** an
 - [ ] Multi-provider routing + failover (Resilience4j circuit breaker)
 - [ ] Redis response cache (same prompt → cached answer, saves money)
 - [ ] Add Redis to docker-compose
+- [ ] Move rate-limit buckets + keyword refresh to Redis (correct with several app instances)
 
 **What you learn:** circuit breakers, caching, hashing, more design patterns.
 

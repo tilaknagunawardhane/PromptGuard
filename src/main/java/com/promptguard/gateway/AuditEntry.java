@@ -13,12 +13,14 @@ import java.math.BigDecimal;
  * is easy to get wrong (which number is which?). Grouping them into a named object, a
  * "parameter object", makes calls readable and adding a field doesn't break every caller.
  *
+ * @param teamId       the user's team at request time (null for users without a team)
  * @param aiResponse   null when the AI was never called (BLOCKED) or failed
  * @param costUsd      null when the price is unknown or there was no AI call
  * @param errorMessage only for FAILED
  */
 public record AuditEntry(
         Long userId,
+        Long teamId,
         RequestOutcome outcome,
         PolicyAction decision,
         String maskedPrompt,

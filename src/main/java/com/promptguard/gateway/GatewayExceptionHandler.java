@@ -5,8 +5,11 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.promptguard.entity.DetectorType;
 import com.promptguard.exception.InvalidRequestException;
 import com.promptguard.gateway.provider.AiProviderException;
+import com.promptguard.limits.BudgetExceededException;
+import com.promptguard.limits.RateLimitExceededException;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -52,6 +55,27 @@ public class GatewayExceptionHandler {
                 .header("X-PromptGuard-Decision", "BLOCK")
                 .header("X-PromptGuard-Audit-Id", String.valueOf(ex.getAuditId()))
                 .body(error(ex.getMessage(), "policy_violation", "prompt_blocked", new TreeSet<>(ex.getBlockedTypes())));
+    }
+
+    /**
+     * Too many requests → 429 + {@code Retry-After} header (seconds).
+     * OpenAI client libraries read Retry-After and automatically wait and retry.
+     */
+    @ExceptionHandler(RateLimitExceededException.class)
+    public ResponseEntity<OpenAiError> handleRateLimit(RateLimitExceededException ex) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSeconds()))
+                .body(error(ex.getMessage(), "rate_limit_exceeded", "rate_limit_exceeded", null));
+    }
+
+    /**
+     * Team budget used up → 429 with OpenAI's "insufficient_quota" type. No Retry-After:
+     * waiting a few seconds won't help, only a higher budget or next month will.
+     */
+    @ExceptionHandler(BudgetExceededException.class)
+    public ResponseEntity<OpenAiError> handleBudget(BudgetExceededException ex) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .body(error(ex.getMessage(), "insufficient_quota", "team_budget_exceeded", null));
     }
 
     /** The AI behind us failed → 502 Bad Gateway. */

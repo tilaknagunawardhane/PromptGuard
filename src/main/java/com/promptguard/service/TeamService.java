@@ -9,6 +9,7 @@ import com.promptguard.repository.TeamRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 /**
@@ -65,6 +66,19 @@ public class TeamService {
                 .stream()                      // process one by one
                 .map(TeamResponse::from)       // Team → TeamResponse
                 .toList();                     // back into a List<TeamResponse>
+    }
+
+    /**
+     * Change a team's monthly budget. No save() needed: inside @Transactional, Hibernate notices the
+     * changed field ("dirty checking") and writes it when the method ends. No @PreUpdate field
+     * is involved here, so the response is already correct without flushing.
+     */
+    @Transactional
+    public TeamResponse updateBudget(Long id, BigDecimal monthlyBudgetUsd) {
+        Team team = teamRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Team", id));
+        team.setMonthlyBudgetUsd(monthlyBudgetUsd);
+        return TeamResponse.from(team);
     }
 
     /**

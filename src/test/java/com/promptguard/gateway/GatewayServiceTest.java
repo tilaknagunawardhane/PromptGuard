@@ -18,6 +18,10 @@ import com.promptguard.gateway.dto.ChatMessage;
 import com.promptguard.gateway.provider.AiProvider;
 import com.promptguard.gateway.provider.AiProviderException;
 import com.promptguard.gateway.provider.AiResponse;
+import com.promptguard.limits.BudgetExceededException;
+import com.promptguard.limits.BudgetService;
+import com.promptguard.limits.RateLimitExceededException;
+import com.promptguard.limits.RateLimiter;
 import com.promptguard.policy.PolicyService;
 import com.promptguard.repository.PolicyRuleRepository;
 import com.promptguard.security.AuthenticatedUser;
@@ -33,9 +37,11 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -49,6 +55,8 @@ class GatewayServiceTest {
 
     private AiProvider aiProvider;
     private AuditService auditService;
+    private RateLimiter rateLimiter;
+    private BudgetService budgetService;
     private GatewayService gateway;
 
     private final AuthenticatedUser user = new AuthenticatedUser(1L, "nimal@acme.com", Role.EMPLOYEE, 1L);
@@ -72,7 +80,45 @@ class GatewayServiceTest {
         auditService = mock(AuditService.class);
         when(auditService.record(any())).thenReturn(99L);
 
-        gateway = new GatewayService(protection, aiProvider, new CostCalculator(properties), auditService, properties);
+        rateLimiter = mock(RateLimiter.class);       // a mock's void methods do nothing by default = "allowed"
+        budgetService = mock(BudgetService.class);
+
+        gateway = new GatewayService(protection, aiProvider, new CostCalculator(properties), auditService, properties,
+                rateLimiter, budgetService);
+    }
+
+    @Test
+    void rateLimitedRequestStopsBeforeAnythingElse() {
+        // doThrow(...).when(mock).method(): how to make a VOID method throw in Mockito
+        doThrow(new RateLimitExceededException(60, 1)).when(rateLimiter).acquire(1L);
+
+        assertThatThrownBy(() -> gateway.chat(request(new ChatMessage("user", "hi")), user))
+                .isInstanceOf(RateLimitExceededException.class);
+
+        verifyNoInteractions(budgetService, auditService);   // not even audited (flood protection)
+        verify(aiProvider, never()).complete(any());
+    }
+
+    @Test
+    void teamOverBudgetNeverReachesTheAi() {
+        doThrow(new BudgetExceededException("Support", BigDecimal.TEN, BigDecimal.TEN))
+                .when(budgetService).checkCanSpend(1L);   // user's teamId is 1
+
+        assertThatThrownBy(() -> gateway.chat(request(new ChatMessage("user", "hi")), user))
+                .isInstanceOf(BudgetExceededException.class);
+
+        verify(aiProvider, never()).complete(any());
+    }
+
+    @Test
+    void auditRecordsTheUsersTeam() {
+        when(aiProvider.complete(any())).thenReturn(new AiResponse("ok", "gpt-4o-mini", 1, 1, "stop"));
+
+        gateway.chat(request(new ChatMessage("user", "hi")), user);
+
+        ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);
+        verify(auditService).record(entry.capture());
+        assertThat(entry.getValue().teamId()).isEqualTo(1L);
     }
 
     private static ChatCompletionRequest request(ChatMessage... messages) {   // "..." = varargs: any number of arguments

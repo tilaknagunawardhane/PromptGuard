@@ -27,6 +27,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -156,6 +157,21 @@ class SecurityRulesTest {
     @Test
     void employeeCannotReadAuditLogs() throws Exception {
         mockMvc.perform(get("/api/v1/audit-logs").header(HttpHeaders.AUTHORIZATION, bearer(employeeKey)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void employeeCannotSeeUsageOrManageKeywords() throws Exception {
+        mockMvc.perform(get("/api/v1/usage").header(HttpHeaders.AUTHORIZATION, bearer(employeeKey)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/keywords").header(HttpHeaders.AUTHORIZATION, bearer(employeeKey)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void onlyAdminCanChangeBudgets() throws Exception {
+        mockMvc.perform(put("/api/v1/teams/1/budget").header(HttpHeaders.AUTHORIZATION, bearer(complianceKey))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"monthlyBudgetUsd\": 1}"))
                 .andExpect(status().isForbidden());
     }
 

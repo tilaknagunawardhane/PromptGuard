@@ -45,6 +45,10 @@ promptguard:
     # If empty, a random key is generated on first startup and printed in the log once.
     admin-api-key: ${BOOTSTRAP_ADMIN_API_KEY:}
 
+  rate-limit:
+    # Max gateway requests per user per minute (token bucket: short bursts allowed up to this number)
+    requests-per-minute: ${RATE_LIMIT_PER_MINUTE:60}
+
   ai:
     # "mock" (free, offline echo) or "openai" (real calls, needs OPENAI_API_KEY)
     provider: ${AI_PROVIDER:mock}

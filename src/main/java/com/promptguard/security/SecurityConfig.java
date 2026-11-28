@@ -29,6 +29,9 @@ import static com.promptguard.entity.Role.TEAM_ADMIN;
  *   GET  /api/v1/me                     ✓          ✓           ✓         ✓
  *   GET  /api/v1/teams/**                          ✓           ✓         ✓
  *   POST /api/v1/teams                                                   ✓
+ *   PUT  /api/v1/teams/{id}/budget                                       ✓
+ *   GET  /api/v1/usage                             ✓*          ✓         ✓   (* own team only)
+ *   /api/v1/keywords/**                                        ✓         ✓
  *   GET/PUT /api/v1/policies/**                                ✓         ✓
  *   GET  /api/v1/audit-logs                                    ✓         ✓
  *   /api/v1/users/**                                                     ✓
@@ -66,6 +69,11 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/teams/**")
                             .hasAnyRole(TEAM_ADMIN.name(), COMPLIANCE_OFFICER.name(), ADMIN.name())
                         .requestMatchers(HttpMethod.POST, "/api/v1/teams").hasRole(ADMIN.name())
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/teams/**").hasRole(ADMIN.name())
+                        .requestMatchers(HttpMethod.GET, "/api/v1/usage")
+                            .hasAnyRole(TEAM_ADMIN.name(), COMPLIANCE_OFFICER.name(), ADMIN.name())
+                        .requestMatchers("/api/v1/keywords/**")
+                            .hasAnyRole(COMPLIANCE_OFFICER.name(), ADMIN.name())
                         .requestMatchers("/api/v1/policies/**")
                             .hasAnyRole(COMPLIANCE_OFFICER.name(), ADMIN.name())
                         .requestMatchers(HttpMethod.GET, "/api/v1/audit-logs/**")

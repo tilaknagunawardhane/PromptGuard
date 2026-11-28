@@ -1,12 +1,17 @@
 package com.promptguard.gateway;
 
 import com.promptguard.dto.AuditLogResponse;
+import com.promptguard.dto.AuditSearchCriteria;
 import com.promptguard.dto.PageResponse;
 import com.promptguard.entity.AppUser;
 import com.promptguard.entity.AuditLog;
+import com.promptguard.entity.Team;
 import com.promptguard.repository.AppUserRepository;
 import com.promptguard.repository.AuditLogRepository;
+import com.promptguard.repository.AuditLogSpecifications;
+import com.promptguard.repository.TeamRepository;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,20 +31,24 @@ public class AuditService {
 
     private final AuditLogRepository auditLogRepository;
     private final AppUserRepository userRepository;
+    private final TeamRepository teamRepository;
 
-    public AuditService(AuditLogRepository auditLogRepository, AppUserRepository userRepository) {
+    public AuditService(AuditLogRepository auditLogRepository, AppUserRepository userRepository,
+                        TeamRepository teamRepository) {
         this.auditLogRepository = auditLogRepository;
         this.userRepository = userRepository;
+        this.teamRepository = teamRepository;
     }
 
     /** @return the new audit log id (returned to the client in a header, for support/debugging) */
     @Transactional
     public Long record(AuditEntry entry) {
         // getReferenceById: a lightweight "proxy" holding only the id. No SELECT is run.
-        // Enough to fill the user_id foreign key. (findById would load the whole row for nothing.)
+        // Enough to fill a foreign key. (findById would load the whole row for nothing.)
         AppUser user = userRepository.getReferenceById(entry.userId());
+        Team team = entry.teamId() == null ? null : teamRepository.getReferenceById(entry.teamId());
 
-        AuditLog log = new AuditLog(user, entry.outcome(), entry.decision(),
+        AuditLog log = new AuditLog(user, team, entry.outcome(), entry.decision(),
                 truncate(entry.maskedPrompt()), entry.detectionCount());
 
         if (entry.aiResponse() != null) {
@@ -54,12 +63,17 @@ public class AuditService {
         return auditLogRepository.save(log).getId();
     }
 
-    /** Newest first, one page at a time. */
+    /**
+     * Search with optional filters, newest first, one page at a time.
+     * Each filter that is set adds one WHERE condition; unset filters are simply left out.
+     */
     @Transactional(readOnly = true)
-    public PageResponse<AuditLogResponse> recent(int page, int size) {
+    public PageResponse<AuditLogResponse> search(AuditSearchCriteria criteria, int page, int size) {
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);   // clamp to 1..100
         int safePage = Math.max(page, 0);
-        var result = auditLogRepository.findAllByOrderByCreatedAtDesc(PageRequest.of(safePage, safeSize));
+        PageRequest pageRequest = PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "createdAt"));
+
+        var result = auditLogRepository.findAll(AuditLogSpecifications.matching(criteria), pageRequest);
         return PageResponse.from(result.map(AuditLogResponse::from));
     }
 

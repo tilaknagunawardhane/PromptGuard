@@ -136,6 +136,7 @@ src/main/resources/
 Phase 1 added `detection/` (see [04-phase1-walkthrough.md](04-phase1-walkthrough.md)).
 Phase 2 added `policy/` and `security/` (see [05-phase2-walkthrough.md](05-phase2-walkthrough.md)). Since Phase 2, every request first passes through the Spring Security filter chain, which checks the API key and the role **before** the controller runs.
 Phase 3 added `gateway/` (with `gateway/provider/`) and the shared `ProtectionService` (see [06-phase3-walkthrough.md](06-phase3-walkthrough.md)). The gateway's `/v1/chat/completions` is the main product endpoint; everything else supports it.
+Phase 4 added `limits/` (rate limiter, budgets), `config/` (Clock bean), usage reports, audit search and the keyword detector (see [07-phase4-walkthrough.md](07-phase4-walkthrough.md)). Since V3, `audit_logs` also has `team_id`, a snapshot of the user's team at request time.
 
 ---
 

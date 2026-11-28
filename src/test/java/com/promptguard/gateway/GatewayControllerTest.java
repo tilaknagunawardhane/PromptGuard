@@ -7,6 +7,8 @@ import com.promptguard.entity.Role;
 import com.promptguard.gateway.dto.ChatCompletionResponse;
 import com.promptguard.gateway.dto.ChatMessage;
 import com.promptguard.gateway.provider.AiProviderException;
+import com.promptguard.limits.BudgetExceededException;
+import com.promptguard.limits.RateLimitExceededException;
 import com.promptguard.repository.AppUserRepository;
 import com.promptguard.security.ApiKeyService;
 import com.promptguard.security.SecurityConfig;
@@ -102,6 +104,28 @@ class GatewayControllerTest {
                 .andExpect(jsonPath("$.error.type").value("policy_violation"))
                 .andExpect(jsonPath("$.error.code").value("prompt_blocked"))
                 .andExpect(jsonPath("$.error.blocked_types[0]").value("CREDIT_CARD"));
+    }
+
+    @Test
+    void rateLimitReturns429WithRetryAfter() throws Exception {
+        when(gatewayService.chat(any(), any())).thenThrow(new RateLimitExceededException(60, 3));
+
+        mockMvc.perform(chat(VALID_BODY))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string(HttpHeaders.RETRY_AFTER, "3"))
+                .andExpect(jsonPath("$.error.type").value("rate_limit_exceeded"));
+    }
+
+    @Test
+    void budgetExceededReturns429InsufficientQuota() throws Exception {
+        when(gatewayService.chat(any(), any()))
+                .thenThrow(new BudgetExceededException("Support", java.math.BigDecimal.TEN, java.math.BigDecimal.TEN));
+
+        mockMvc.perform(chat(VALID_BODY))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().doesNotExist(HttpHeaders.RETRY_AFTER))
+                .andExpect(jsonPath("$.error.type").value("insufficient_quota"))
+                .andExpect(jsonPath("$.error.code").value("team_budget_exceeded"));
     }
 
     @Test

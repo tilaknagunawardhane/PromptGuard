@@ -12,6 +12,8 @@ public record AuditLogResponse(
         Long id,
         Long userId,
         String userEmail,
+        Long teamId,
+        String teamName,
         RequestOutcome outcome,
         PolicyAction decision,
         int detectionCount,
@@ -26,12 +28,14 @@ public record AuditLogResponse(
         Instant createdAt
 ) {
 
-    /** Needs the user loaded (the repository query JOINs it via @EntityGraph). */
+    /** Needs user and team loaded (the repository query JOINs them via @EntityGraph). */
     public static AuditLogResponse from(AuditLog log) {
         return new AuditLogResponse(
                 log.getId(),
                 log.getUser() == null ? null : log.getUser().getId(),
                 log.getUser() == null ? null : log.getUser().getEmail(),
+                log.getTeam() == null ? null : log.getTeam().getId(),
+                log.getTeam() == null ? null : log.getTeam().getName(),
                 log.getOutcome(),
                 log.getDecision(),
                 log.getDetectionCount(),

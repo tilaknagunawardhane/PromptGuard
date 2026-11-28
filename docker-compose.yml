@@ -47,6 +47,10 @@ services:
       AI_DEFAULT_MODEL: ${AI_DEFAULT_MODEL:-gpt-4o-mini}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      # Max gateway requests per user per minute.
+      # (Every variable the app needs must be listed here: setting it in your shell or .env
+      #  alone does NOT pass it into the container.)
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-60}
     ports:
       - "8080:8080"
 

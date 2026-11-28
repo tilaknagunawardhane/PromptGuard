@@ -1,14 +1,20 @@
 package com.promptguard.controller;
 
+import com.promptguard.dto.BudgetStatus;
 import com.promptguard.dto.CreateTeamRequest;
 import com.promptguard.dto.TeamResponse;
+import com.promptguard.dto.UpdateBudgetRequest;
+import com.promptguard.limits.BudgetService;
+import com.promptguard.security.AuthenticatedUser;
 import com.promptguard.service.TeamService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -22,6 +28,8 @@ import java.util.List;
  *   POST /api/v1/teams        create a team      → 201 Created
  *   GET  /api/v1/teams        list all teams     → 200 OK
  *   GET  /api/v1/teams/{id}   get one team       → 200 OK, or 404 Not Found
+ *   GET  /api/v1/teams/{id}/budget   spending this month vs budget
+ *   PUT  /api/v1/teams/{id}/budget   change the budget (ADMIN)
  * </pre>
  *
  * <p>The controller is deliberately thin: read input, call the service, return output.
@@ -34,9 +42,26 @@ import java.util.List;
 public class TeamController {
 
     private final TeamService teamService;
+    private final BudgetService budgetService;
 
-    public TeamController(TeamService teamService) {   // injected by Spring
+    public TeamController(TeamService teamService, BudgetService budgetService) {   // injected by Spring
         this.teamService = teamService;
+        this.budgetService = budgetService;
+    }
+
+    /**
+     * {@code GET /api/v1/teams/{id}/budget}: this month's spending vs budget.
+     * A TEAM_ADMIN can only see their own team (checked in BudgetService).
+     */
+    @GetMapping("/{id}/budget")
+    public BudgetStatus budget(@PathVariable Long id, @AuthenticationPrincipal AuthenticatedUser me) {
+        return budgetService.status(id, me);
+    }
+
+    /** {@code PUT /api/v1/teams/{id}/budget}: change the monthly budget (ADMIN). 0 = unlimited. */
+    @PutMapping("/{id}/budget")
+    public TeamResponse updateBudget(@PathVariable Long id, @Valid @RequestBody UpdateBudgetRequest request) {
+        return teamService.updateBudget(id, request.monthlyBudgetUsd());
     }
 
     /**

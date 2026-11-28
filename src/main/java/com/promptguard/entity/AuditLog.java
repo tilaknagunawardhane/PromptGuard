@@ -37,6 +37,14 @@ public class AuditLog {
     @JoinColumn(name = "user_id")
     private AppUser user;
 
+    /**
+     * The team the user belonged to WHEN the request was made (added in V3).
+     * A snapshot: if the user changes team later, past spending stays with the old team.
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "team_id")
+    private Team team;
+
     /** The overall result for this request. */
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 10)
@@ -84,9 +92,10 @@ public class AuditLog {
     protected AuditLog() {
     }
 
-    public AuditLog(AppUser user, RequestOutcome outcome, PolicyAction decision,
+    public AuditLog(AppUser user, Team team, RequestOutcome outcome, PolicyAction decision,
                     String maskedPrompt, int detectionCount) {
         this.user = user;
+        this.team = team;
         this.outcome = outcome;
         this.decision = decision;
         this.maskedPrompt = maskedPrompt;
@@ -123,6 +132,10 @@ public class AuditLog {
 
     public AppUser getUser() {
         return user;
+    }
+
+    public Team getTeam() {
+        return team;
     }
 
     public PolicyAction getDecision() {

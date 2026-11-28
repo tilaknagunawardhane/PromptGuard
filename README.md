@@ -3,7 +3,7 @@
 **A privacy firewall between employees and AI tools.**
 PromptGuard sits between your company and AI providers (OpenAI, Claude, Gemini). It masks sensitive data before it leaves the company, restores it in the AI's answer, enforces budgets, and keeps a full audit trail. It's a drop-in replacement for the OpenAI API.
 
-> Status: **Phase 3 done**: the OpenAI-compatible gateway works end to end. See [PLAN.md](PLAN.md) for all phases.
+> Status: **Phase 4 done**: gateway + team budgets, rate limits, usage reports, audit search and custom keywords. See [PLAN.md](PLAN.md) for all phases.
 
 ## How it works
 ```
@@ -77,8 +77,12 @@ Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/users -Headers 
 | Method | URL | Who | Result |
 |---|---|---|---|
 | GET | `/actuator/health` | public | `{"status":"UP"}` |
-| POST | `/v1/chat/completions` | any user | **the gateway**: OpenAI format; 400 if blocked, 502 if the AI fails |
-| GET | `/api/v1/audit-logs?page=0&size=20` | COMPLIANCE, ADMIN | audit trail (masked prompts) |
+| POST | `/v1/chat/completions` | any user | **the gateway**: OpenAI format; 400 blocked · 429 rate limit / budget · 502 AI failed |
+| GET | `/api/v1/audit-logs?userId&teamId&outcome&decision&from&to&page&size` | COMPLIANCE, ADMIN | audit search (masked prompts) |
+| GET | `/api/v1/usage?groupBy=TEAM\|USER\|MODEL&from&to&teamId` | TEAM_ADMIN (own team), COMPLIANCE, ADMIN | usage + cost report |
+| GET | `/api/v1/teams/{id}/budget` | TEAM_ADMIN (own team), COMPLIANCE, ADMIN | spent this month vs budget |
+| PUT | `/api/v1/teams/{id}/budget` | ADMIN | `{"monthlyBudgetUsd":250}` (0 = unlimited) |
+| GET/POST/DELETE | `/api/v1/keywords` | COMPLIANCE, ADMIN | custom sensitive keywords |
 | GET | `/api/v1/me` | any user | your profile |
 | POST | `/api/v1/scan` | any user | decision (ALLOW/MASK/BLOCK) + masked text |
 | GET | `/api/v1/teams`, `/api/v1/teams/{id}` | TEAM_ADMIN, COMPLIANCE, ADMIN | teams |
@@ -99,6 +103,7 @@ Errors are always JSON: `400` invalid input · `401` no/invalid key · `403` wro
 4. [Phase 1 walkthrough: detection engine](docs/04-phase1-walkthrough.md)
 5. [Phase 2 walkthrough: policy engine + security](docs/05-phase2-walkthrough.md)
 6. [Phase 3 walkthrough: the gateway](docs/06-phase3-walkthrough.md)
+7. [Phase 4 walkthrough: budgets, limits, reports, keywords](docs/07-phase4-walkthrough.md)
 
 ## Use real OpenAI
 By default a free **mock AI** answers (it echoes your message). For real answers, add to `.env`:
@@ -116,6 +121,8 @@ src/main/java/com/promptguard/
 ├── detection/    detectors, detection + masking engine
 ├── policy/       policy engine (ALLOW / MASK / BLOCK)
 ├── gateway/      /v1/chat/completions pipeline, AI providers, cost, audit
+├── limits/       rate limiter (token bucket), team budgets
+├── config/       shared beans (Clock)
 ├── security/     API keys, auth filter, access rules, bootstrap admin
 ├── repository/   database access
 ├── entity/       database tables as Java classes

@@ -9,6 +9,8 @@ import com.promptguard.gateway.dto.ChatMessage;
 import com.promptguard.gateway.provider.AiProvider;
 import com.promptguard.gateway.provider.AiProviderException;
 import com.promptguard.gateway.provider.AiResponse;
+import com.promptguard.limits.BudgetService;
+import com.promptguard.limits.RateLimiter;
 import com.promptguard.security.AuthenticatedUser;
 import com.promptguard.service.ProtectionResult;
 import com.promptguard.service.ProtectionService;
@@ -27,6 +29,7 @@ import java.util.stream.IntStream;
  * THE GATEWAY PIPELINE: everything PromptGuard promises happens here.
  *
  * <pre>
+ *  0. limits          rate limit (per user) → 429;  team budget spent → 429
  *  1. validate        stream=true not supported yet
  *  2. protect         detect + policy + mask every message (one shared token map)
  *  3. blocked?        → audit BLOCKED → throw PromptBlockedException (AI never called)
@@ -57,17 +60,28 @@ public class GatewayService {
     private final CostCalculator costCalculator;
     private final AuditService auditService;
     private final AiProperties aiProperties;
+    private final RateLimiter rateLimiter;
+    private final BudgetService budgetService;
 
     public GatewayService(ProtectionService protectionService, AiProvider aiProvider,
-                          CostCalculator costCalculator, AuditService auditService, AiProperties aiProperties) {
+                          CostCalculator costCalculator, AuditService auditService, AiProperties aiProperties,
+                          RateLimiter rateLimiter, BudgetService budgetService) {
         this.protectionService = protectionService;
         this.aiProvider = aiProvider;
         this.costCalculator = costCalculator;
         this.auditService = auditService;
         this.aiProperties = aiProperties;
+        this.rateLimiter = rateLimiter;
+        this.budgetService = budgetService;
     }
 
     public GatewayResult chat(ChatCompletionRequest request, AuthenticatedUser user) {
+        // 0. limits, cheapest first: the rate limiter is pure memory (no DB); the budget needs a query.
+        //    Rejected requests are NOT audited: otherwise a flood of requests would flood the audit
+        //    table too, which is exactly what rate limiting is meant to prevent.
+        rateLimiter.acquire(user.id());
+        budgetService.checkCanSpend(user.teamId());
+
         // 1. validate
         if (Boolean.TRUE.equals(request.stream())) {   // null-safe: stream may be null
             throw new InvalidRequestException("Streaming (stream=true) is not supported yet. Send stream=false.");
@@ -86,7 +100,7 @@ public class GatewayService {
 
         // 3. blocked → never reaches the AI
         if (protection.isBlocked()) {
-            Long auditId = auditService.record(new AuditEntry(user.id(), RequestOutcome.BLOCKED, PolicyAction.BLOCK,
+            Long auditId = auditService.record(new AuditEntry(user.id(), user.teamId(), RequestOutcome.BLOCKED, PolicyAction.BLOCK,
                     auditPrompt, protection.detectionCount(), aiProvider.name(), model,
                     null, null, elapsedMs(startNanos), null));
             log.info("Blocked request from user {} (audit {}): {}", user.id(), auditId, protection.blockingTypes());
@@ -106,7 +120,7 @@ public class GatewayService {
             // Our own AiProviderException has a safe message. Anything else is unexpected, so
             // don't store its message (it could contain anything) and wrap it.
             String reason = e instanceof AiProviderException ? e.getMessage() : "Unexpected provider error";
-            auditService.record(new AuditEntry(user.id(), RequestOutcome.FAILED, protection.overall(),
+            auditService.record(new AuditEntry(user.id(), user.teamId(), RequestOutcome.FAILED, protection.overall(),
                     auditPrompt, protection.detectionCount(), aiProvider.name(), model,
                     null, null, elapsedMs(startNanos), reason));
             // "pattern matching for instanceof" (Java 16+): checks the type AND casts in one step
@@ -123,7 +137,7 @@ public class GatewayService {
         BigDecimal cost = costCalculator.cost(ai.model(), ai.promptTokens(), ai.completionTokens()).orElse(null);
 
         // 7. audit
-        Long auditId = auditService.record(new AuditEntry(user.id(), RequestOutcome.COMPLETED, protection.overall(),
+        Long auditId = auditService.record(new AuditEntry(user.id(), user.teamId(), RequestOutcome.COMPLETED, protection.overall(),
                 auditPrompt, protection.detectionCount(), aiProvider.name(), model,
                 ai, cost, elapsedMs(startNanos), null));
 
