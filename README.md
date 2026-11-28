@@ -3,7 +3,7 @@
 **A privacy firewall between employees and AI tools.**
 PromptGuard sits between your company and AI providers (OpenAI, Claude, Gemini). It masks sensitive data before it leaves the company, restores it in the AI's answer, enforces budgets, and keeps a full audit trail. It's a drop-in replacement for the OpenAI API.
 
-> Status: **Phase 4 done**: gateway + team budgets, rate limits, usage reports, audit search and custom keywords. See [PLAN.md](PLAN.md) for all phases.
+> Status: **Phase 5 done**: prompt-injection blocking, response scanning, provider failover with circuit breakers, and a Redis cache / shared rate limits. See [PLAN.md](PLAN.md) for all phases.
 
 ## How it works
 ```
@@ -17,7 +17,7 @@ Employee gets the AI's answer with the real values restored. Every request is au
 ---
 
 ## Tech stack
-Java 21 · Spring Boot 3.5 · Spring Security · Spring Data JPA (Hibernate) · PostgreSQL 16 · Flyway · JUnit 5 + Mockito · Docker
+Java 21 · Spring Boot 3.5 · Spring Security · Spring Data JPA (Hibernate) · PostgreSQL 16 · Redis 7 · Resilience4j · Flyway · JUnit 5 + Mockito · Docker
 
 ## Run it (only Docker needed)
 
@@ -83,6 +83,9 @@ Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/users -Headers 
 | GET | `/api/v1/teams/{id}/budget` | TEAM_ADMIN (own team), COMPLIANCE, ADMIN | spent this month vs budget |
 | PUT | `/api/v1/teams/{id}/budget` | ADMIN | `{"monthlyBudgetUsd":250}` (0 = unlimited) |
 | GET/POST/DELETE | `/api/v1/keywords` | COMPLIANCE, ADMIN | custom sensitive keywords |
+| GET | `/api/v1/providers` | ADMIN | routing order + circuit breaker state |
+
+Gateway response headers: `X-PromptGuard-Decision`, `-Detections`, `-Audit-Id`, `-Provider` (openai/mock/cache), `-Cache` (HIT/MISS), `-Response-Redactions`.
 | GET | `/api/v1/me` | any user | your profile |
 | POST | `/api/v1/scan` | any user | decision (ALLOW/MASK/BLOCK) + masked text |
 | GET | `/api/v1/teams`, `/api/v1/teams/{id}` | TEAM_ADMIN, COMPLIANCE, ADMIN | teams |
@@ -104,11 +107,12 @@ Errors are always JSON: `400` invalid input · `401` no/invalid key · `403` wro
 5. [Phase 2 walkthrough: policy engine + security](docs/05-phase2-walkthrough.md)
 6. [Phase 3 walkthrough: the gateway](docs/06-phase3-walkthrough.md)
 7. [Phase 4 walkthrough: budgets, limits, reports, keywords](docs/07-phase4-walkthrough.md)
+8. [Phase 5 walkthrough: injection, response scanning, failover, Redis](docs/08-phase5-walkthrough.md)
 
 ## Use real OpenAI
 By default a free **mock AI** answers (it echoes your message). For real answers, add to `.env`:
 ```
-AI_PROVIDER=openai
+AI_ROUTING=openai          # or "openai,mock" = fall back to the mock if OpenAI is down
 OPENAI_API_KEY=sk-...
 ```
 Then run `docker compose up -d`. Employees only ever hold their `pg_` key, never the company's OpenAI key.
@@ -121,7 +125,9 @@ src/main/java/com/promptguard/
 ├── detection/    detectors, detection + masking engine
 ├── policy/       policy engine (ALLOW / MASK / BLOCK)
 ├── gateway/      /v1/chat/completions pipeline, AI providers, cost, audit
-├── limits/       rate limiter (token bucket), team budgets
+├── limits/       rate limiters (in-memory / Redis token bucket), team budgets
+├── cache/        response cache (Redis / no-op)
+├── sync/         keyword change events + Redis pub/sub
 ├── config/       shared beans (Clock)
 ├── security/     API keys, auth filter, access rules, bootstrap admin
 ├── repository/   database access

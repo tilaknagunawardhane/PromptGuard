@@ -59,6 +59,7 @@ public class AuditService {
             log.recordAiCall(entry.provider(), entry.requestedModel(), null, null, null, entry.latencyMs());
         }
         log.recordError(entry.errorMessage());
+        log.recordResponse(entry.responseRedactions(), entry.cacheHit());
 
         return auditLogRepository.save(log).getId();
     }

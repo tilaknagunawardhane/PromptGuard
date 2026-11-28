@@ -46,6 +46,30 @@ public class MaskingService {
     }
 
     /**
+     * ONE-WAY removal: replace each detection with {@code [REDACTED_<TYPE>]}. Unlike {@link #mask},
+     * nothing is remembered, so nothing can be restored. Used for sensitive data that appears
+     * in the AI's ANSWER (response scanning).
+     *
+     * <p>The label can't be mistaken for a token: tokens look like {@code <EMAIL_1>}, labels like
+     * {@code [REDACTED_EMAIL]}, so {@link #unmask} leaves labels alone.
+     *
+     * @param detections non-overlapping, sorted by start
+     */
+    public String redact(String text, List<Detection> detections) {
+        Objects.requireNonNull(text, "text must not be null");
+        StringBuilder out = new StringBuilder(text.length());
+        int cursor = 0;
+        for (Detection d : detections) {
+            if (d.start() < cursor) {
+                throw new IllegalArgumentException("detections must be sorted and non-overlapping");
+            }
+            out.append(text, cursor, d.start()).append("[REDACTED_").append(d.type().name()).append(']');
+            cursor = d.end();
+        }
+        return out.append(text, cursor, text.length()).toString();
+    }
+
+    /**
      * Put the original values back into a text (normally the AI's answer).
      *
      * <p>We scan the text ONCE for anything shaped like a token and swap each one using the map.

@@ -11,5 +11,7 @@ public enum DetectorType {
     API_KEY,
     NATIONAL_ID,
     /** Company-specific words, e.g. secret project names. */
-    CUSTOM_KEYWORD
+    CUSTOM_KEYWORD,
+    /** Attempts to override the AI's instructions ("ignore previous instructions..."). Added in Phase 5. */
+    PROMPT_INJECTION
 }

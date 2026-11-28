@@ -86,6 +86,14 @@ public class AuditLog {
     @Column(name = "error_message", length = 500)
     private String errorMessage;
 
+    /** Added in V4: sensitive values removed from the AI's answer. */
+    @Column(name = "response_redactions", nullable = false)
+    private int responseRedactions;
+
+    /** Added in V4: answered from the cache (no AI call, no cost). */
+    @Column(name = "cache_hit", nullable = false)
+    private boolean cacheHit;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -100,6 +108,12 @@ public class AuditLog {
         this.decision = decision;
         this.maskedPrompt = maskedPrompt;
         this.detectionCount = detectionCount;
+    }
+
+    /** Response-side facts (Phase 5). */
+    public void recordResponse(int responseRedactions, boolean cacheHit) {
+        this.responseRedactions = responseRedactions;
+        this.cacheHit = cacheHit;
     }
 
     /** For FAILED requests. Cut to the column size so a long message can't break the insert. */
@@ -180,6 +194,14 @@ public class AuditLog {
 
     public String getErrorMessage() {
         return errorMessage;
+    }
+
+    public int getResponseRedactions() {
+        return responseRedactions;
+    }
+
+    public boolean isCacheHit() {
+        return cacheHit;
     }
 
     public Instant getCreatedAt() {

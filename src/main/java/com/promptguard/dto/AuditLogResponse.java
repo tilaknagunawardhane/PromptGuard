@@ -25,6 +25,8 @@ public record AuditLogResponse(
         BigDecimal costUsd,
         Long latencyMs,
         String errorMessage,
+        int responseRedactions,
+        boolean cacheHit,
         Instant createdAt
 ) {
 
@@ -47,6 +49,8 @@ public record AuditLogResponse(
                 log.getCostUsd(),
                 log.getLatencyMs(),
                 log.getErrorMessage(),
+                log.getResponseRedactions(),
+                log.isCacheHit(),
                 log.getCreatedAt());
     }
 }

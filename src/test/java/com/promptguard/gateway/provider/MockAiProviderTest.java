@@ -26,6 +26,14 @@ class MockAiProviderTest {
     }
 
     @Test
+    void leakCommandSimulatesAModelLeakingData() {
+        AiResponse response = provider.complete(new ChatCompletionRequest(null,
+                List.of(new ChatMessage("user", "/mock-leak please")), null, null, null));
+
+        assertThat(response.content()).contains("leaked.person@example.com").contains("sk-proj-");
+    }
+
+    @Test
     void tokenEstimateRoundsUp() {
         assertThat(MockAiProvider.estimateTokens(0)).isZero();
         assertThat(MockAiProvider.estimateTokens(1)).isEqualTo(1);

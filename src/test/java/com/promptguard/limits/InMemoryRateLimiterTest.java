@@ -12,12 +12,12 @@ import java.util.concurrent.atomic.AtomicLong;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-class RateLimiterTest {
+class InMemoryRateLimiterTest {
 
     @Test
     void eachUserHasTheirOwnLimit() {
         AtomicLong now = new AtomicLong(0);   // a fake clock we control
-        RateLimiter limiter = new RateLimiter(2, now::get);
+        InMemoryRateLimiter limiter = new InMemoryRateLimiter(2, now::get);
 
         limiter.acquire(1L);
         limiter.acquire(1L);
@@ -31,7 +31,7 @@ class RateLimiterTest {
     @Test
     void recoversAfterWaiting() {
         AtomicLong now = new AtomicLong(0);
-        RateLimiter limiter = new RateLimiter(1, now::get);   // 1 per minute
+        InMemoryRateLimiter limiter = new InMemoryRateLimiter(1, now::get);   // 1 per minute
         limiter.acquire(1L);
 
         now.set(TimeUnit.SECONDS.toNanos(61));   // "wait" 61 seconds instantly
@@ -45,7 +45,7 @@ class RateLimiterTest {
      */
     @Test
     void isCorrectUnderConcurrentAccess() throws InterruptedException {
-        RateLimiter limiter = new RateLimiter(10, () -> 0L);   // frozen time: no refill
+        InMemoryRateLimiter limiter = new InMemoryRateLimiter(10, () -> 0L);   // frozen time: no refill
         AtomicInteger allowed = new AtomicInteger();          // thread-safe counter
         CountDownLatch startGun = new CountDownLatch(1);      // makes all threads start together
         ExecutorService pool = Executors.newFixedThreadPool(50);

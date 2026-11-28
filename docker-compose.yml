@@ -1,6 +1,6 @@
 # docker-compose starts several containers together and connects them on a private network.
 #
-#   docker compose up --build        → build + start app and database
+#   docker compose up --build        → build + start app, database and Redis
 #   docker compose down              → stop (data is kept in the "pgdata" volume)
 #   docker compose down -v           → stop AND delete the database data
 #   docker compose run --rm tests    → run the unit tests inside Docker
@@ -34,6 +34,8 @@ services:
     depends_on:
       db:
         condition: service_healthy   # wait until the DB healthcheck passes
+      redis:
+        condition: service_healthy
     environment:
       # Inside the Docker network, the database's hostname is the service name: "db".
       DB_URL: jdbc:postgresql://db:5432/promptguard
@@ -42,8 +44,9 @@ services:
       # Read from the .env file next to this file (git-ignored). See .env.example.
       # ${NAME:-} = use NAME if set, otherwise empty (then a random key is generated and logged once).
       BOOTSTRAP_ADMIN_API_KEY: ${BOOTSTRAP_ADMIN_API_KEY:-}
-      # AI provider: "mock" (default, free) or "openai" (needs OPENAI_API_KEY in .env)
-      AI_PROVIDER: ${AI_PROVIDER:-mock}
+      # AI providers to try, in order: "mock", "openai" or "openai,mock" (failover).
+      # Falls back to the older AI_PROVIDER setting, then to "mock".
+      AI_ROUTING: ${AI_ROUTING:-${AI_PROVIDER:-mock}}
       AI_DEFAULT_MODEL: ${AI_DEFAULT_MODEL:-gpt-4o-mini}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
@@ -51,8 +54,25 @@ services:
       # (Every variable the app needs must be listed here: setting it in your shell or .env
       #  alone does NOT pass it into the container.)
       RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-60}
+      # Redis: response cache, shared rate limits, keyword sync between instances
+      REDIS_ENABLED: ${REDIS_ENABLED:-true}
+      REDIS_HOST: redis
     ports:
       - "8080:8080"
+
+  # ---------- Redis (cache + shared counters + messages) ----------
+  redis:
+    image: redis:7-alpine
+    container_name: promptguard-redis
+    # No persistence needed: everything in Redis can be rebuilt (cache, counters).
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   # ---------- Test runner (only starts when you ask for it) ----------
   tests:

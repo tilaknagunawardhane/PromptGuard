@@ -9,7 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class CostCalculatorTest {
 
-    private final CostCalculator calculator = new CostCalculator(new AiProperties("mock", "gpt-4o-mini", null, Map.of(
+    private final CostCalculator calculator = new CostCalculator(new AiProperties(java.util.List.of("mock"), "gpt-4o-mini", null, null, null, Map.of(
             "gpt-4o", new AiProperties.ModelPrice(new BigDecimal("2.50"), new BigDecimal("10.00")),
             "gpt-4o-mini", new AiProperties.ModelPrice(new BigDecimal("0.15"), new BigDecimal("0.60")))));
 

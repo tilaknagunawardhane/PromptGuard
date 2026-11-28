@@ -108,15 +108,20 @@ Tick each box `[x]` when it is done. Every phase ends with code that **runs** an
 
 ---
 
-## Phase 5: Advanced features (V2)
-- [ ] Prompt-injection detection ("ignore previous instructions...")
-- [ ] Response scanning (check the AI's answer for leaks too)
-- [ ] Multi-provider routing + failover (Resilience4j circuit breaker)
-- [ ] Redis response cache (same prompt → cached answer, saves money)
-- [ ] Add Redis to docker-compose
-- [ ] Move rate-limit buckets + keyword refresh to Redis (correct with several app instances)
+## Phase 5: Advanced features (V2) ✅
+- [x] Prompt-injection detection, skipped for trusted system/developer messages (Flyway V4 rule: BLOCK)
+- [x] Response scanning: new sensitive data in the AI's answer is redacted (`[REDACTED_EMAIL]`)
+- [x] Multi-provider routing + failover (`AI_ROUTING=openai,mock`) with Resilience4j circuit breakers
+- [x] `GET /api/v1/providers`: circuit state per provider
+- [x] Redis in docker-compose (`REDIS_ENABLED`)
+- [x] Redis response cache keyed by the MASKED request (temperature 0 only, 60 min TTL)
+- [x] Redis rate limiter (atomic Lua token bucket) with in-memory fallback
+- [x] Keyword sync across instances: Spring event (after commit) + Redis pub/sub
+- [x] Graceful degradation when Redis is down
+- [x] 182 tests passing
+- [x] Walkthrough: [docs/08-phase5-walkthrough.md](docs/08-phase5-walkthrough.md)
 
-**What you learn:** circuit breakers, caching, hashing, more design patterns.
+**What you learn:** circuit breakers, caching, atomic scripts, pub/sub, events, trust boundaries, fail-open vs fail-closed.
 
 ---
 

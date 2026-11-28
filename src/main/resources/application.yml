@@ -27,6 +27,13 @@ spring:
     enabled: true
     locations: classpath:db/migration
 
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      # Fail quickly if Redis is down, so the request falls back instead of hanging
+      timeout: 2s
+
 server:
   port: 8080
   error:
@@ -38,6 +45,11 @@ management:
     web:
       exposure:
         include: health,info
+  health:
+    redis:
+      # PromptGuard keeps working without Redis (cache off, rate limits per instance), so a
+      # Redis outage must not mark the whole app DOWN and get it removed from a load balancer.
+      enabled: false
 
 promptguard:
   bootstrap:
@@ -49,9 +61,15 @@ promptguard:
     # Max gateway requests per user per minute (token bucket: short bursts allowed up to this number)
     requests-per-minute: ${RATE_LIMIT_PER_MINUTE:60}
 
+  redis:
+    # true = use Redis for the response cache, shared rate limits and keyword sync.
+    # false = everything works in memory (single instance, no cache).
+    enabled: ${REDIS_ENABLED:false}
+
   ai:
-    # "mock" (free, offline echo) or "openai" (real calls, needs OPENAI_API_KEY)
-    provider: ${AI_PROVIDER:mock}
+    # Providers to try, in order, comma-separated: "mock", "openai", or "openai,mock" (failover).
+    # Falls back to the Phase 3 setting AI_PROVIDER, then to "mock".
+    routing: ${AI_ROUTING:${AI_PROVIDER:mock}}
     # used when a request doesn't name a model
     default-model: ${AI_DEFAULT_MODEL:gpt-4o-mini}
     openai:
@@ -59,6 +77,14 @@ promptguard:
       base-url: ${OPENAI_BASE_URL:https://api.openai.com/v1}
       api-key: ${OPENAI_API_KEY:}
       timeout-seconds: 60
+    circuit-breaker:
+      failure-rate-percent: 50   # open when half of the recent calls failed...
+      window-size: 10            # ...looking at the last 10 calls...
+      minimum-calls: 5           # ...but only once at least 5 calls were made
+      open-seconds: 30           # skip the provider for 30 s, then test it again
+    cache:
+      # Answers are cached only for requests with "temperature": 0 (deterministic answers)
+      ttl-minutes: 60
     # USD per 1 MILLION tokens. Check your provider's current price list and update.
     # Keys in [brackets] so characters like "." and "-" are kept as part of the name.
     pricing:

@@ -80,7 +80,7 @@ class GatewayControllerTest {
         ChatCompletionResponse body = new ChatCompletionResponse("chatcmpl-pg-1", "chat.completion", 1L, "gpt-4o-mini",
                 List.of(new ChatCompletionResponse.Choice(0, new ChatMessage("assistant", "Hi!"), "stop")),
                 new ChatCompletionResponse.Usage(3, 2, 5));
-        when(gatewayService.chat(any(), any())).thenReturn(new GatewayResult(body, PolicyAction.MASK, 1, 7L));
+        when(gatewayService.chat(any(), any())).thenReturn(new GatewayResult(body, PolicyAction.MASK, 1, 7L, "openai", false, 0));
 
         mockMvc.perform(chat(VALID_BODY))
                 .andExpect(status().isOk())

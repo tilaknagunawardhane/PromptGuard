@@ -26,6 +26,9 @@ import org.springframework.web.bind.annotation.RestController;
  *   X-PromptGuard-Decision:   ALLOW | MASK
  *   X-PromptGuard-Detections: 3
  *   X-PromptGuard-Audit-Id:   42
+ *   X-PromptGuard-Provider:   openai | mock | cache        (Phase 5)
+ *   X-PromptGuard-Cache:      HIT | MISS                   (Phase 5)
+ *   X-PromptGuard-Response-Redactions: 0                   (Phase 5)
  * </pre>
  */
 @RestController
@@ -46,6 +49,9 @@ public class GatewayController {
                 .header("X-PromptGuard-Decision", result.decision().name())
                 .header("X-PromptGuard-Detections", String.valueOf(result.detectionCount()))
                 .header("X-PromptGuard-Audit-Id", String.valueOf(result.auditId()))
+                .header("X-PromptGuard-Provider", result.provider())
+                .header("X-PromptGuard-Cache", result.cacheHit() ? "HIT" : "MISS")
+                .header("X-PromptGuard-Response-Redactions", String.valueOf(result.responseRedactions()))
                 .body(result.response());
     }
 }

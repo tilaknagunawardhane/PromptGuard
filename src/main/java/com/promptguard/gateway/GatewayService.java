@@ -1,12 +1,12 @@
 package com.promptguard.gateway;
 
+import com.promptguard.cache.ResponseCache;
 import com.promptguard.entity.PolicyAction;
 import com.promptguard.entity.RequestOutcome;
 import com.promptguard.exception.InvalidRequestException;
 import com.promptguard.gateway.dto.ChatCompletionRequest;
 import com.promptguard.gateway.dto.ChatCompletionResponse;
 import com.promptguard.gateway.dto.ChatMessage;
-import com.promptguard.gateway.provider.AiProvider;
 import com.promptguard.gateway.provider.AiProviderException;
 import com.promptguard.gateway.provider.AiResponse;
 import com.promptguard.limits.BudgetService;
@@ -14,6 +14,8 @@ import com.promptguard.limits.RateLimiter;
 import com.promptguard.security.AuthenticatedUser;
 import com.promptguard.service.ProtectionResult;
 import com.promptguard.service.ProtectionService;
+import com.promptguard.service.ProtectionService.ResponseScan;
+import com.promptguard.service.ProtectionService.TextInput;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -21,6 +23,8 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -31,14 +35,15 @@ import java.util.stream.IntStream;
  * <pre>
  *  0. limits          rate limit (per user) → 429;  team budget spent → 429
  *  1. validate        stream=true not supported yet
- *  2. protect         detect + policy + mask every message (one shared token map)
+ *  2. protect         detect + policy + mask every message; injection checks on USER text only
  *  3. blocked?        → audit BLOCKED → throw PromptBlockedException (AI never called)
- *  4. call AI         with the MASKED messages only
- *       failed?       → audit FAILED  → throw AiProviderException
- *  5. restore         put real values back into the AI's answer
- *  6. cost            tokens × price
- *  7. audit           COMPLETED (masked prompt only, never the raw one)
- *  8. respond         OpenAI-format body
+ *  4. answer          cache hit (temperature 0)?  else AiRouter: first healthy provider, failover
+ *       all failed?   → audit FAILED  → throw AiProviderException
+ *  5. scan answer     redact NEW sensitive data the AI produced          (Phase 5)
+ *  6. restore         put real values back into the AI's answer
+ *  7. cost            tokens × price (0 for cache hits)
+ *  8. audit           COMPLETED (masked prompt only, never the raw one)
+ *  9. respond         OpenAI-format body + X-PromptGuard-* headers
  * </pre>
  *
  * <p><b>No {@code @Transactional} here, on purpose:</b>
@@ -55,19 +60,25 @@ public class GatewayService {
 
     private static final Logger log = LoggerFactory.getLogger(GatewayService.class);
 
+    /** Roles whose messages are written by the company, not the end user. */
+    private static final Set<String> TRUSTED_ROLES = Set.of("system", "developer");
+    static final String CACHE_PROVIDER = "cache";
+
     private final ProtectionService protectionService;
-    private final AiProvider aiProvider;   // whichever ONE implementation is active (mock or openai)
+    private final AiRouter aiRouter;
+    private final ResponseCache responseCache;
     private final CostCalculator costCalculator;
     private final AuditService auditService;
     private final AiProperties aiProperties;
     private final RateLimiter rateLimiter;
     private final BudgetService budgetService;
 
-    public GatewayService(ProtectionService protectionService, AiProvider aiProvider,
+    public GatewayService(ProtectionService protectionService, AiRouter aiRouter, ResponseCache responseCache,
                           CostCalculator costCalculator, AuditService auditService, AiProperties aiProperties,
                           RateLimiter rateLimiter, BudgetService budgetService) {
         this.protectionService = protectionService;
-        this.aiProvider = aiProvider;
+        this.aiRouter = aiRouter;
+        this.responseCache = responseCache;
         this.costCalculator = costCalculator;
         this.auditService = auditService;
         this.aiProperties = aiProperties;
@@ -76,7 +87,7 @@ public class GatewayService {
     }
 
     public GatewayResult chat(ChatCompletionRequest request, AuthenticatedUser user) {
-        // 0. limits, cheapest first: the rate limiter is pure memory (no DB); the budget needs a query.
+        // 0. limits, cheapest first: the rate limiter needs no DB; the budget needs a query.
         //    Rejected requests are NOT audited: otherwise a flood of requests would flood the audit
         //    table too, which is exactly what rate limiting is meant to prevent.
         rateLimiter.acquire(user.id());
@@ -93,55 +104,78 @@ public class GatewayService {
         List<ChatMessage> messages = request.messages();
 
         // 2. protect all message contents together
-        ProtectionResult protection = protectionService.protect(
-                messages.stream().map(ChatMessage::content).toList());
+        ProtectionResult protection = protectionService.protectInputs(messages.stream()
+                .map(m -> new TextInput(m.content(), TRUSTED_ROLES.contains(m.role())))
+                .toList());
         List<String> maskedContents = protection.maskedTexts();
         String auditPrompt = renderForAudit(messages, maskedContents);
 
         // 3. blocked → never reaches the AI
         if (protection.isBlocked()) {
-            Long auditId = auditService.record(new AuditEntry(user.id(), user.teamId(), RequestOutcome.BLOCKED, PolicyAction.BLOCK,
-                    auditPrompt, protection.detectionCount(), aiProvider.name(), model,
-                    null, null, elapsedMs(startNanos), null));
+            Long auditId = auditService.record(AuditEntry.withoutAnswer(user.id(), user.teamId(),
+                    RequestOutcome.BLOCKED, PolicyAction.BLOCK, auditPrompt, protection.detectionCount(),
+                    null, model, elapsedMs(startNanos), null));
             log.info("Blocked request from user {} (audit {}): {}", user.id(), auditId, protection.blockingTypes());
             throw new PromptBlockedException(protection.blockingTypes(), auditId);
         }
 
-        // 4. call the AI with masked messages. IntStream.range(0, n) = the numbers 0..n-1,
-        //    used here to walk two lists (original messages + masked contents) side by side.
+        // 4. get an answer: cache first (if allowed), otherwise the provider chain
         List<ChatMessage> maskedMessages = IntStream.range(0, messages.size())
                 .mapToObj(i -> new ChatMessage(messages.get(i).role(), maskedContents.get(i)))
                 .toList();
+        ChatCompletionRequest maskedRequest = request.with(model, maskedMessages);
+
+        boolean cacheable = ResponseCache.isCacheable(maskedRequest);
+        Optional<AiResponse> cached = cacheable ? responseCache.get(maskedRequest) : Optional.empty();
 
         AiResponse ai;
-        try {
-            ai = aiProvider.complete(request.with(model, maskedMessages));
-        } catch (RuntimeException e) {
-            // Our own AiProviderException has a safe message. Anything else is unexpected, so
-            // don't store its message (it could contain anything) and wrap it.
-            String reason = e instanceof AiProviderException ? e.getMessage() : "Unexpected provider error";
-            auditService.record(new AuditEntry(user.id(), user.teamId(), RequestOutcome.FAILED, protection.overall(),
-                    auditPrompt, protection.detectionCount(), aiProvider.name(), model,
-                    null, null, elapsedMs(startNanos), reason));
-            // "pattern matching for instanceof" (Java 16+): checks the type AND casts in one step
-            if (e instanceof AiProviderException providerError) {
-                throw providerError;
+        String provider;
+        if (cached.isPresent()) {
+            // A hit costs nothing and used no tokens now, so report 0 tokens (the original
+            // call's tokens were already counted when it was first answered).
+            AiResponse hit = cached.get();
+            ai = new AiResponse(hit.content(), hit.model(), 0, 0, hit.finishReason());
+            provider = CACHE_PROVIDER;
+        } else {
+            try {
+                AiRouter.RoutedResponse routed = aiRouter.complete(maskedRequest);
+                ai = routed.response();
+                provider = routed.provider();
+            } catch (RuntimeException e) {
+                // Our own AiProviderException has a safe message. Anything else is unexpected, so
+                // don't store its message (it could contain anything) and wrap it.
+                String reason = e instanceof AiProviderException ? e.getMessage() : "Unexpected provider error";
+                auditService.record(AuditEntry.withoutAnswer(user.id(), user.teamId(), RequestOutcome.FAILED,
+                        protection.overall(), auditPrompt, protection.detectionCount(), null, model,
+                        elapsedMs(startNanos), reason));
+                // "pattern matching for instanceof" (Java 16+): checks the type AND casts in one step
+                if (e instanceof AiProviderException providerError) {
+                    throw providerError;
+                }
+                throw new AiProviderException(reason, e);
             }
-            throw new AiProviderException(reason, e);
+            if (cacheable) {
+                responseCache.put(maskedRequest, ai);   // store the MASKED answer: no secrets in Redis
+            }
         }
 
-        // 5. restore real values in the answer
-        String restored = protectionService.restore(ai.content() == null ? "" : ai.content(), protection);
+        // 5. scan the answer for NEW sensitive data (before restoring our own tokens)
+        ResponseScan scan = protectionService.scanResponse(ai.content() == null ? "" : ai.content());
 
-        // 6. cost (null when the model has no configured price)
-        BigDecimal cost = costCalculator.cost(ai.model(), ai.promptTokens(), ai.completionTokens()).orElse(null);
+        // 6. restore real values in the answer
+        String restored = protectionService.restore(scan.text(), protection);
 
-        // 7. audit
-        Long auditId = auditService.record(new AuditEntry(user.id(), user.teamId(), RequestOutcome.COMPLETED, protection.overall(),
-                auditPrompt, protection.detectionCount(), aiProvider.name(), model,
-                ai, cost, elapsedMs(startNanos), null));
+        // 7. cost (null when the model has no configured price; zero for a cache hit)
+        BigDecimal cost = cached.isPresent()
+                ? BigDecimal.ZERO
+                : costCalculator.cost(ai.model(), ai.promptTokens(), ai.completionTokens()).orElse(null);
 
-        // 8. OpenAI-format response
+        // 8. audit
+        Long auditId = auditService.record(new AuditEntry(user.id(), user.teamId(), RequestOutcome.COMPLETED,
+                protection.overall(), auditPrompt, protection.detectionCount(), provider, model,
+                ai, cost, elapsedMs(startNanos), null, scan.redactions(), cached.isPresent()));
+
+        // 9. OpenAI-format response
         ChatCompletionResponse response = new ChatCompletionResponse(
                 "chatcmpl-pg-" + UUID.randomUUID(),     // unique id, like OpenAI's "chatcmpl-..."
                 "chat.completion",
@@ -151,7 +185,8 @@ public class GatewayService {
                 new ChatCompletionResponse.Usage(ai.promptTokens(), ai.completionTokens(),
                         ai.promptTokens() + ai.completionTokens()));
 
-        return new GatewayResult(response, protection.overall(), protection.detectionCount(), auditId);
+        return new GatewayResult(response, protection.overall(), protection.detectionCount(), auditId,
+                provider, cached.isPresent(), scan.redactions());
     }
 
     /** "[system] ...\n\n[user] ..." using the MASKED contents. */

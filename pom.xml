@@ -54,6 +54,20 @@
             <artifactId>spring-boot-starter-security</artifactId>
         </dependency>
 
+        <!-- Redis: response cache, shared rate limits, keyword change messages (Phase 5) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+        </dependency>
+
+        <!-- Circuit breaker: stop calling an AI provider that keeps failing (Phase 5).
+             The plain library (no Spring magic), so every step is visible in our code. -->
+        <dependency>
+            <groupId>io.github.resilience4j</groupId>
+            <artifactId>resilience4j-circuitbreaker</artifactId>
+            <version>2.3.0</version>
+        </dependency>
+
         <!-- Health check endpoint: GET /actuator/health -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

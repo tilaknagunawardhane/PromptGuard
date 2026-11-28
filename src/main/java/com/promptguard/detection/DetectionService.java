@@ -79,6 +79,7 @@ public class DetectionService {
      */
     static int priority(DetectorType type) {
         return switch (type) {
+            case PROMPT_INJECTION -> 7;   // added in Phase 5; the build failed until this line existed
             case API_KEY -> 6;
             case CREDIT_CARD -> 5;
             case NATIONAL_ID -> 4;

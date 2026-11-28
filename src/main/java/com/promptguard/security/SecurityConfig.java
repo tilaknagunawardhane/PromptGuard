@@ -34,6 +34,7 @@ import static com.promptguard.entity.Role.TEAM_ADMIN;
  *   /api/v1/keywords/**                                        ✓         ✓
  *   GET/PUT /api/v1/policies/**                                ✓         ✓
  *   GET  /api/v1/audit-logs                                    ✓         ✓
+ *   GET  /api/v1/providers                                               ✓
  *   /api/v1/users/**                                                     ✓
  *   anything else                    denied
  * </pre>
@@ -78,6 +79,7 @@ public class SecurityConfig {
                             .hasAnyRole(COMPLIANCE_OFFICER.name(), ADMIN.name())
                         .requestMatchers(HttpMethod.GET, "/api/v1/audit-logs/**")
                             .hasAnyRole(COMPLIANCE_OFFICER.name(), ADMIN.name())
+                        .requestMatchers(HttpMethod.GET, "/api/v1/providers").hasRole(ADMIN.name())
                         .requestMatchers("/api/v1/users/**").hasRole(ADMIN.name())
                         // Deny by default: a new endpoint is locked until someone adds a rule.
                         // Forgetting a rule then causes a visible 403, not a silent security hole.
