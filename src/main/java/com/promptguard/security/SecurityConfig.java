@@ -24,11 +24,13 @@ import static com.promptguard.entity.Role.TEAM_ADMIN;
  * <pre>
  *   URL                              EMPLOYEE  TEAM_ADMIN  COMPLIANCE  ADMIN
  *   GET  /actuator/health            public (no key needed)
+ *   POST /v1/chat/completions           ✓          ✓           ✓         ✓
  *   POST /api/v1/scan                   ✓          ✓           ✓         ✓
  *   GET  /api/v1/me                     ✓          ✓           ✓         ✓
  *   GET  /api/v1/teams/**                          ✓           ✓         ✓
  *   POST /api/v1/teams                                                   ✓
  *   GET/PUT /api/v1/policies/**                                ✓         ✓
+ *   GET  /api/v1/audit-logs                                    ✓         ✓
  *   /api/v1/users/**                                                     ✓
  *   anything else                    denied
  * </pre>
@@ -58,12 +60,15 @@ public class SecurityConfig {
 
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health", "/error").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/v1/chat/completions").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/scan").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/me").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/teams/**")
                             .hasAnyRole(TEAM_ADMIN.name(), COMPLIANCE_OFFICER.name(), ADMIN.name())
                         .requestMatchers(HttpMethod.POST, "/api/v1/teams").hasRole(ADMIN.name())
                         .requestMatchers("/api/v1/policies/**")
+                            .hasAnyRole(COMPLIANCE_OFFICER.name(), ADMIN.name())
+                        .requestMatchers(HttpMethod.GET, "/api/v1/audit-logs/**")
                             .hasAnyRole(COMPLIANCE_OFFICER.name(), ADMIN.name())
                         .requestMatchers("/api/v1/users/**").hasRole(ADMIN.name())
                         // Deny by default: a new endpoint is locked until someone adds a rule.

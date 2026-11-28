@@ -154,6 +154,12 @@ class SecurityRulesTest {
     }
 
     @Test
+    void employeeCannotReadAuditLogs() throws Exception {
+        mockMvc.perform(get("/api/v1/audit-logs").header(HttpHeaders.AUTHORIZATION, bearer(employeeKey)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void unknownUrlsAreDeniedEvenForAdmin() throws Exception {
         mockMvc.perform(get("/api/v1/secret-new-endpoint").header(HttpHeaders.AUTHORIZATION, bearer(adminKey)))
                 .andExpect(status().isForbidden());

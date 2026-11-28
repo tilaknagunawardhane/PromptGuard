@@ -16,6 +16,8 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -82,6 +84,17 @@ class PolicyServiceTest {
 
         assertThat(decision.overall()).isEqualTo(PolicyAction.ALLOW);
         verifyNoInteractions(repository);
+    }
+
+    @Test
+    void evaluateAllLoadsRulesOnlyOnceForManyTexts() {
+        when(repository.findAll()).thenReturn(List.of(rule(DetectorType.EMAIL, PolicyAction.MASK, true)));
+
+        List<PolicyDecision> decisions = service.evaluateAll(List.of(List.of(EMAIL), List.of(), List.of(EMAIL)));
+
+        assertThat(decisions).extracting(PolicyDecision::overall)
+                .containsExactly(PolicyAction.MASK, PolicyAction.ALLOW, PolicyAction.MASK);
+        verify(repository, times(1)).findAll();   // ONE query, not three
     }
 
     @Test

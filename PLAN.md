@@ -69,15 +69,23 @@ Tick each box `[x]` when it is done. Every phase ends with code that **runs** an
 
 ---
 
-## Phase 3: The gateway (drop-in OpenAI-compatible API)
+## Phase 3: The gateway (drop-in OpenAI-compatible API) ✅
 **Goal:** Companies change ONE setting (the base URL) and all their AI traffic is protected.
 
-- [ ] `POST /v1/chat/completions`: same request/response format as OpenAI
-- [ ] `AiProvider` interface + `MockAiProvider` (free, for development)
-- [ ] `OpenAiProvider` (real calls, API key from environment variable)
-- [ ] Full pipeline: authenticate → scan → policy → mask → call AI → scan response → unmask → audit
-- [ ] Audit log written for every request (masked prompt only, never the raw one)
-- [ ] Token counting + cost calculation per request
+- [x] `POST /v1/chat/completions`: same request/response format as OpenAI (+ `X-PromptGuard-*` headers)
+- [x] `ProtectionService`: detect → policy → mask shared by /scan and the gateway (refactor)
+- [x] `MaskingContext`: same token for the same value across all messages
+- [x] `AiProvider` interface + `MockAiProvider` (default, free, offline)
+- [x] `OpenAiProvider` (real calls, key from env var, timeouts, fails fast without a key)
+- [x] Full pipeline: authenticate → protect → block? → call AI → restore → cost → audit
+- [x] Audit log for every request: COMPLETED / BLOCKED / FAILED (masked prompt only), Flyway V2
+- [x] Token counts + cost per request (configurable price list, dated model names)
+- [x] OpenAI-format errors: 400 `policy_violation`, 502 `upstream_error`
+- [x] `GET /api/v1/audit-logs` (paginated, compliance/admin)
+- [x] 113 tests passing
+- [x] Walkthrough: [docs/06-phase3-walkthrough.md](docs/06-phase3-walkthrough.md)
+- [ ] (moved to Phase 5) scan the AI's response for new sensitive data
+- [ ] (later) streaming responses (`stream: true`)
 
 **What you learn:** HTTP clients (`RestClient`), JSON mapping (Jackson), the Adapter pattern, transactions.
 
@@ -89,7 +97,7 @@ Tick each box `[x]` when it is done. Every phase ends with code that **runs** an
 - [ ] Monthly budget per team: block requests when it is exceeded
 - [ ] Rate limiting per user (e.g. 60 requests / minute)
 - [ ] Usage API: spending per team / user / model
-- [ ] Audit log search API (filter by user, date, action) with **pagination**
+- [ ] Audit log search API: add filters (user, date, outcome) to the paginated list from Phase 3
 - [ ] Custom company keywords (e.g. secret project names) as a detector
 
 **What you learn:** `BigDecimal` for money, JPQL queries, pagination, the Streams API, concurrency basics.

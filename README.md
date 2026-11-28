@@ -3,7 +3,16 @@
 **A privacy firewall between employees and AI tools.**
 PromptGuard sits between your company and AI providers (OpenAI, Claude, Gemini). It masks sensitive data before it leaves the company, restores it in the AI's answer, enforces budgets, and keeps a full audit trail. It's a drop-in replacement for the OpenAI API.
 
-> Status: **Phase 2 done** (policy engine + API-key security). See [PLAN.md](PLAN.md) for all phases.
+> Status: **Phase 3 done**: the OpenAI-compatible gateway works end to end. See [PLAN.md](PLAN.md) for all phases.
+
+## How it works
+```
+Employee:  "Reply to john@acme.com (+1 555 123 4567)"
+   ↓  POST /v1/chat/completions   (any OpenAI client, only the base URL changes)
+PromptGuard → AI sees:  "Reply to <EMAIL_1> (<PHONE_1>)"      (card numbers / API keys → blocked)
+   ↓
+Employee gets the AI's answer with the real values restored. Every request is audited (masked).
+```
 
 ---
 
@@ -49,7 +58,13 @@ $h = @{ Authorization = "Bearer $key" }
 # who am I?
 Invoke-RestMethod http://localhost:8080/api/v1/me -Headers $h
 
-# watch sensitive data get masked / blocked
+# the gateway: an OpenAI-style chat request (mock AI echoes your message back, restored)
+Invoke-WebRequest -Method Post -Uri http://localhost:8080/v1/chat/completions -Headers $h -ContentType 'application/json' -Body '{"messages":[{"role":"user","content":"Write a reply to john@acme.com"}]}' | Select-Object StatusCode, Headers, Content
+
+# see what the AI actually received (masked) in the audit log
+Invoke-RestMethod "http://localhost:8080/api/v1/audit-logs?size=5" -Headers $h | ConvertTo-Json -Depth 5
+
+# test detection only, without calling any AI
 Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/scan -Headers $h -ContentType 'application/json' -Body '{"text":"Email john@acme.com, card 4111 1111 1111 1111"}' | ConvertTo-Json -Depth 5
 
 # create a team, then an employee in it (response shows the employee's key once)
@@ -62,6 +77,8 @@ Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/users -Headers 
 | Method | URL | Who | Result |
 |---|---|---|---|
 | GET | `/actuator/health` | public | `{"status":"UP"}` |
+| POST | `/v1/chat/completions` | any user | **the gateway**: OpenAI format; 400 if blocked, 502 if the AI fails |
+| GET | `/api/v1/audit-logs?page=0&size=20` | COMPLIANCE, ADMIN | audit trail (masked prompts) |
 | GET | `/api/v1/me` | any user | your profile |
 | POST | `/api/v1/scan` | any user | decision (ALLOW/MASK/BLOCK) + masked text |
 | GET | `/api/v1/teams`, `/api/v1/teams/{id}` | TEAM_ADMIN, COMPLIANCE, ADMIN | teams |
@@ -81,6 +98,15 @@ Errors are always JSON: `400` invalid input · `401` no/invalid key · `403` wro
 3. [Phase 0 code walkthrough](docs/03-phase0-walkthrough.md)
 4. [Phase 1 walkthrough: detection engine](docs/04-phase1-walkthrough.md)
 5. [Phase 2 walkthrough: policy engine + security](docs/05-phase2-walkthrough.md)
+6. [Phase 3 walkthrough: the gateway](docs/06-phase3-walkthrough.md)
+
+## Use real OpenAI
+By default a free **mock AI** answers (it echoes your message). For real answers, add to `.env`:
+```
+AI_PROVIDER=openai
+OPENAI_API_KEY=sk-...
+```
+Then run `docker compose up -d`. Employees only ever hold their `pg_` key, never the company's OpenAI key.
 
 ## Project structure
 ```
@@ -89,6 +115,7 @@ src/main/java/com/promptguard/
 ├── service/      business logic (teams, users, scan)
 ├── detection/    detectors, detection + masking engine
 ├── policy/       policy engine (ALLOW / MASK / BLOCK)
+├── gateway/      /v1/chat/completions pipeline, AI providers, cost, audit
 ├── security/     API keys, auth filter, access rules, bootstrap admin
 ├── repository/   database access
 ├── entity/       database tables as Java classes

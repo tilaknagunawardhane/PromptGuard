@@ -50,9 +50,27 @@ public class PolicyService {
         if (detections.isEmpty()) {
             return new PolicyDecision(PolicyAction.ALLOW, List.of());   // skip the DB query
         }
+        return evaluate(detections, loadRules());
+    }
 
-        Map<DetectorType, PolicyAction> rules = loadRules();
+    /**
+     * Evaluate several texts (e.g. all messages of a chat request) while loading the rules
+     * from the database only ONCE, instead of once per message.
+     *
+     * @param detectionsPerText one list of detections per text, in the same order as the texts
+     * @return one decision per text, same order
+     */
+    @Transactional(readOnly = true)
+    public List<PolicyDecision> evaluateAll(List<List<Detection>> detectionsPerText) {
+        boolean nothingFound = detectionsPerText.stream().allMatch(List::isEmpty);
+        Map<DetectorType, PolicyAction> rules = nothingFound ? Map.of() : loadRules();
+        return detectionsPerText.stream()
+                .map(detections -> evaluate(detections, rules))
+                .toList();
+    }
 
+    /** The actual decision logic, shared by both public methods. */
+    private PolicyDecision evaluate(List<Detection> detections, Map<DetectorType, PolicyAction> rules) {
         List<EvaluatedDetection> evaluated = new ArrayList<>();
         for (Detection d : detections) {
             PolicyAction action = rules.getOrDefault(d.type(), DEFAULT_ACTION);

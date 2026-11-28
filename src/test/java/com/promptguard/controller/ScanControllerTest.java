@@ -12,6 +12,7 @@ import com.promptguard.entity.PolicyAction;
 import com.promptguard.entity.PolicyRule;
 import com.promptguard.policy.PolicyService;
 import com.promptguard.repository.PolicyRuleRepository;
+import com.promptguard.service.ProtectionService;
 import com.promptguard.service.ScanService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,7 +45,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @WebMvcTest(ScanController.class)
 @AutoConfigureMockMvc(addFilters = false)
-@Import({ScanService.class, DetectionService.class, PolicyService.class, MaskingService.class,
+@Import({ScanService.class, ProtectionService.class, DetectionService.class, PolicyService.class, MaskingService.class,
         EmailDetector.class, PhoneDetector.class, CreditCardDetector.class,
         ApiKeyDetector.class, NationalIdDetector.class})
 class ScanControllerTest {

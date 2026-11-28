@@ -69,17 +69,33 @@ public class AuditLog {
     @Column(name = "latency_ms")
     private Long latencyMs;
 
+    /** Added in migration V2. */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private RequestOutcome outcome;
+
+    /** Added in migration V2. Technical reason for FAILED, never prompt content. */
+    @Column(name = "error_message", length = 500)
+    private String errorMessage;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
     protected AuditLog() {
     }
 
-    public AuditLog(AppUser user, PolicyAction decision, String maskedPrompt, int detectionCount) {
+    public AuditLog(AppUser user, RequestOutcome outcome, PolicyAction decision,
+                    String maskedPrompt, int detectionCount) {
         this.user = user;
+        this.outcome = outcome;
         this.decision = decision;
         this.maskedPrompt = maskedPrompt;
         this.detectionCount = detectionCount;
+    }
+
+    /** For FAILED requests. Cut to the column size so a long message can't break the insert. */
+    public void recordError(String message) {
+        this.errorMessage = message == null || message.length() <= 500 ? message : message.substring(0, 500);
     }
 
     @PrePersist
@@ -143,6 +159,14 @@ public class AuditLog {
 
     public Long getLatencyMs() {
         return latencyMs;
+    }
+
+    public RequestOutcome getOutcome() {
+        return outcome;
+    }
+
+    public String getErrorMessage() {
+        return errorMessage;
     }
 
     public Instant getCreatedAt() {

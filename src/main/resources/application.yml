@@ -45,6 +45,25 @@ promptguard:
     # If empty, a random key is generated on first startup and printed in the log once.
     admin-api-key: ${BOOTSTRAP_ADMIN_API_KEY:}
 
+  ai:
+    # "mock" (free, offline echo) or "openai" (real calls, needs OPENAI_API_KEY)
+    provider: ${AI_PROVIDER:mock}
+    # used when a request doesn't name a model
+    default-model: ${AI_DEFAULT_MODEL:gpt-4o-mini}
+    openai:
+      # any OpenAI-compatible server works (OpenAI, Azure OpenAI, Groq, local Ollama...)
+      base-url: ${OPENAI_BASE_URL:https://api.openai.com/v1}
+      api-key: ${OPENAI_API_KEY:}
+      timeout-seconds: 60
+    # USD per 1 MILLION tokens. Check your provider's current price list and update.
+    # Keys in [brackets] so characters like "." and "-" are kept as part of the name.
+    pricing:
+      "[mock-echo]":    { input: 0, output: 0 }
+      "[gpt-4o-mini]":  { input: 0.15, output: 0.60 }
+      "[gpt-4o]":       { input: 2.50, output: 10.00 }
+      "[gpt-4.1-mini]": { input: 0.40, output: 1.60 }
+      "[gpt-4.1]":      { input: 2.00, output: 8.00 }
+
 logging:
   level:
     com.promptguard: DEBUG

@@ -1,12 +1,7 @@
 package com.promptguard.detection;
 
-import com.promptguard.entity.DetectorType;
 import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
-import java.util.EnumMap;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -23,64 +18,31 @@ import java.util.regex.Pattern;
  * </pre>
  * The AI never sees the real email, yet the user gets a complete, useful answer.
  *
- * <p>Rules:
- * <ul>
- *   <li>Numbering is per type: {@code <EMAIL_1>, <EMAIL_2>, <PHONE_1>}.</li>
- *   <li>The SAME value always gets the SAME token, so the AI can still tell that two mentions
- *       are the same person (important for a sensible answer).</li>
- * </ul>
+ * <p>The actual masking algorithm lives in {@link MaskingContext}, which holds the token state.
+ * Use {@link #mask} for a single text, or {@link #newContext()} to mask several texts
+ * with shared numbering (all messages of one chat request).
  *
- * <p>This class has no changing fields (only a constant Pattern), so it is "stateless": all data lives in local variables of each
- * call. That makes one shared bean safe to use from many request threads at the same time.
+ * <p>This class has no changing fields (only a constant Pattern), so it is "stateless":
+ * one shared bean is safe to use from many request threads at the same time.
  */
 @Service
 public class MaskingService {
 
+    /** Anything shaped like a token: {@code <} + UPPER_CASE_NAME + {@code _} + number + {@code >}. */
+    private static final Pattern TOKEN = Pattern.compile("<[A-Z_]+_\\d+>");
+
+    /** A fresh context for masking several related texts. One per request. */
+    public MaskingContext newContext() {
+        return new MaskingContext();
+    }
+
     /**
-     * @param text       the original text
+     * Mask a single text (convenience for one-off use).
+     *
      * @param detections non-overlapping detections sorted by start (as returned by DetectionService)
      */
     public MaskingResult mask(String text, List<Detection> detections) {
-        Objects.requireNonNull(text, "text must not be null");
-        Objects.requireNonNull(detections, "detections must not be null");
-
-        // StringBuilder: building a String piece by piece. Strings are immutable, so
-        // "s = s + x" in a loop would create a brand-new String every time (slow).
-        StringBuilder masked = new StringBuilder(text.length());
-
-        Map<String, String> valueToToken = new HashMap<>();          // "john@acme.com" → "<EMAIL_1>"
-        Map<String, String> tokenToValue = new LinkedHashMap<>();    // "<EMAIL_1>" → "john@acme.com"
-        Map<DetectorType, Integer> counters = new EnumMap<>(DetectorType.class); // EMAIL → 2
-        List<MaskedSpan> spans = new ArrayList<>();
-
-        int cursor = 0;   // how far into the original text we've copied
-        for (Detection d : detections) {
-            if (d.start() < cursor) {
-                // Our own rule was broken by the caller: fail loudly instead of corrupting text.
-                throw new IllegalArgumentException("detections must be sorted and non-overlapping");
-            }
-
-            // 1. Copy the normal text between the previous detection and this one.
-            masked.append(text, cursor, d.start());
-
-            // 2. Reuse the token if we've seen this value; otherwise create the next one.
-            //    computeIfAbsent: "get the value for this key, or compute and store it if missing".
-            String token = valueToToken.computeIfAbsent(d.value(), value -> {
-                int number = counters.merge(d.type(), 1, Integer::sum);   // add 1 (start at 1)
-                String newToken = "<" + d.type().name() + "_" + number + ">";
-                tokenToValue.put(newToken, value);
-                return newToken;
-            });
-
-            // 3. Write the token instead of the value.
-            masked.append(token);
-            spans.add(new MaskedSpan(d.type(), d.start(), d.end(), token));
-            cursor = d.end();
-        }
-        // 4. Copy whatever is left after the last detection.
-        masked.append(text, cursor, text.length());
-
-        return new MaskingResult(masked.toString(), tokenToValue, spans);
+        return newContext().mask(text, detections);
     }
 
     /**
@@ -109,7 +71,4 @@ public class MaskingService {
             return Matcher.quoteReplacement(original);
         });
     }
-
-    /** Anything shaped like a token: {@code <} + UPPER_CASE_NAME + {@code _} + number + {@code >}. */
-    private static final Pattern TOKEN = Pattern.compile("<[A-Z_]+_\\d+>");
 }

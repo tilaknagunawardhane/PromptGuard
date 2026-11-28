@@ -42,6 +42,11 @@ services:
       # Read from the .env file next to this file (git-ignored). See .env.example.
       # ${NAME:-} = use NAME if set, otherwise empty (then a random key is generated and logged once).
       BOOTSTRAP_ADMIN_API_KEY: ${BOOTSTRAP_ADMIN_API_KEY:-}
+      # AI provider: "mock" (default, free) or "openai" (needs OPENAI_API_KEY in .env)
+      AI_PROVIDER: ${AI_PROVIDER:-mock}
+      AI_DEFAULT_MODEL: ${AI_DEFAULT_MODEL:-gpt-4o-mini}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
     ports:
       - "8080:8080"
 

@@ -1,0 +1,51 @@
+package com.promptguard.gateway;
+
+import com.promptguard.gateway.dto.ChatCompletionRequest;
+import com.promptguard.gateway.dto.ChatCompletionResponse;
+import com.promptguard.security.AuthenticatedUser;
+import jakarta.validation.Valid;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * {@code POST /v1/chat/completions}: the drop-in OpenAI replacement.
+ *
+ * <p>The path is deliberately {@code /v1/...} (not {@code /api/v1/...}), exactly like OpenAI's,
+ * so a company only changes the BASE URL in its tools:
+ * <pre>
+ *   before:  https://api.openai.com/v1      + OpenAI key
+ *   after:   https://promptguard.acme.com/v1 + PromptGuard key (pg_...)
+ * </pre>
+ *
+ * <p>Extra info goes into response headers so the body stays identical to OpenAI's:
+ * <pre>
+ *   X-PromptGuard-Decision:   ALLOW | MASK
+ *   X-PromptGuard-Detections: 3
+ *   X-PromptGuard-Audit-Id:   42
+ * </pre>
+ */
+@RestController
+@RequestMapping("/v1")
+public class GatewayController {
+
+    private final GatewayService gatewayService;
+
+    public GatewayController(GatewayService gatewayService) {
+        this.gatewayService = gatewayService;
+    }
+
+    @PostMapping("/chat/completions")
+    public ResponseEntity<ChatCompletionResponse> chat(@Valid @RequestBody ChatCompletionRequest request,
+                                                       @AuthenticationPrincipal AuthenticatedUser me) {
+        GatewayResult result = gatewayService.chat(request, me);
+        return ResponseEntity.ok()
+                .header("X-PromptGuard-Decision", result.decision().name())
+                .header("X-PromptGuard-Detections", String.valueOf(result.detectionCount()))
+                .header("X-PromptGuard-Audit-Id", String.valueOf(result.auditId()))
+                .body(result.response());
+    }
+}
