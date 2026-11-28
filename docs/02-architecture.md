@@ -138,6 +138,7 @@ Phase 2 added `policy/` and `security/` (see [05-phase2-walkthrough.md](05-phase
 Phase 3 added `gateway/` (with `gateway/provider/`) and the shared `ProtectionService` (see [06-phase3-walkthrough.md](06-phase3-walkthrough.md)). The gateway's `/v1/chat/completions` is the main product endpoint; everything else supports it.
 Phase 4 added `limits/` (rate limiter, budgets), `config/` (Clock bean), usage reports, audit search and the keyword detector (see [07-phase4-walkthrough.md](07-phase4-walkthrough.md)). Since V3, `audit_logs` also has `team_id`, a snapshot of the user's team at request time.
 Phase 5 added `cache/` and `sync/`, the `AiRouter` (failover + circuit breakers) and a third container, **Redis**, used for the response cache, shared rate limits and keyword sync. Redis is optional: when it's down, the app falls back to in-memory behavior (see [08-phase5-walkthrough.md](08-phase5-walkthrough.md)).
+Phase 6 added `config/OpenApiConfig` (Swagger), integration tests in `src/test/java/com/promptguard/it/` (Testcontainers), the CI workflow in `.github/workflows/ci.yml` and `scripts/demo.ps1` (see [09-phase6-walkthrough.md](09-phase6-walkthrough.md)).
 
 ---
 

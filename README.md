@@ -1,47 +1,95 @@
 # PromptGuard 🛡️
 
+[![CI](https://github.com/tilaknagunawardhane/PromptGuard/actions/workflows/ci.yml/badge.svg)](https://github.com/tilaknagunawardhane/PromptGuard/actions/workflows/ci.yml)
+![Java 21](https://img.shields.io/badge/Java-21-orange)
+![Spring Boot 3.5](https://img.shields.io/badge/Spring%20Boot-3.5-brightgreen)
+
 **A privacy firewall between employees and AI tools.**
-PromptGuard sits between your company and AI providers (OpenAI, Claude, Gemini). It masks sensitive data before it leaves the company, restores it in the AI's answer, enforces budgets, and keeps a full audit trail. It's a drop-in replacement for the OpenAI API.
 
-> Status: **Phase 5 done**: prompt-injection blocking, response scanning, provider failover with circuit breakers, and a Redis cache / shared rate limits. See [PLAN.md](PLAN.md) for all phases.
+Companies want their people to use AI, but employees paste customer data, card numbers and API keys into chatbots. PromptGuard sits between the company and AI providers: it **masks sensitive data before the AI sees it and restores it in the answer**, blocks forbidden data and prompt-injection attacks, scans the AI's answers for leaks, controls cost, and keeps a full audit trail. It's a **drop-in replacement for the OpenAI API**: change one URL.
 
-## How it works
 ```
-Employee:  "Reply to john@acme.com (+1 555 123 4567)"
-   ↓  POST /v1/chat/completions   (any OpenAI client, only the base URL changes)
-PromptGuard → AI sees:  "Reply to <EMAIL_1> (<PHONE_1>)"      (card numbers / API keys → blocked)
-   ↓
-Employee gets the AI's answer with the real values restored. Every request is audited (masked).
+Employee:      "Customer Priya (priya@acme.com, +94 77 123 4567) was charged twice. Reply to priya@acme.com"
+AI receives:   "Customer Priya (<EMAIL_1>, <PHONE_1>) was charged twice. Reply to <EMAIL_1>"
+Employee gets: the AI's answer with priya@acme.com and the phone number restored
+Card numbers, API keys, "ignore previous instructions..." → blocked before reaching the AI
 ```
 
 ---
 
+## Features
+
+| | |
+|---|---|
+| 🔒 **Reversible masking** | Emails, phones, cards (Luhn-checked), API keys, national IDs, custom company keywords → `<EMAIL_1>` tokens, restored in the answer |
+| 🚫 **Policy engine** | ALLOW / MASK / BLOCK per data type, editable at runtime by compliance officers |
+| 🛡️ **Prompt-injection blocking** | User text is checked; the company's own system prompt is trusted |
+| 🔍 **Response scanning** | Data the AI leaks by itself is redacted before the user sees it |
+| 🔌 **OpenAI-compatible gateway** | `POST /v1/chat/completions`; any OpenAI SDK works by changing the base URL |
+| ♻️ **Failover + circuit breakers** | `AI_ROUTING=openai,mock`; a dead provider is skipped in milliseconds |
+| ⚡ **Redis cache** | Keyed by the *masked* prompt: more hits, and no secrets stored |
+| 💰 **Cost control** | Monthly team budgets, per-user rate limits (token bucket, shared via Redis) |
+| 📊 **Visibility** | Audit log (masked prompts only) with search, usage reports by team / user / model |
+| 👥 **Security** | API keys (hashed), roles, deny-by-default access rules, data-level authorization |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    C[Employee / any OpenAI client] -->|Bearer pg_ key| F[Security filter<br/>API key + roles]
+    F --> G[GatewayController<br/>/v1/chat/completions]
+    G --> S[GatewayService pipeline]
+    S --> L[Limits<br/>rate limit + budget]
+    S --> P[ProtectionService<br/>detect → policy → mask]
+    S --> CA[(Redis<br/>cache · limits · pub/sub)]
+    S --> R[AiRouter<br/>failover + circuit breakers]
+    R --> O[OpenAI]
+    R --> M[Mock AI]
+    S --> RS[Response scan<br/>+ restore tokens]
+    S --> A[(PostgreSQL<br/>audit · users · policies)]
+```
+
+**Pipeline per request:** rate limit → budget → detect + policy + mask → blocked? → cache or AI (failover) → scan answer → restore → cost → audit → respond.
+
 ## Tech stack
-Java 21 · Spring Boot 3.5 · Spring Security · Spring Data JPA (Hibernate) · PostgreSQL 16 · Redis 7 · Resilience4j · Flyway · JUnit 5 + Mockito · Docker
+Java 21 · Spring Boot 3.5 · Spring Security · Spring Data JPA (Hibernate) · PostgreSQL 16 · Redis 7 · Resilience4j · Flyway · springdoc-openapi · JUnit 5 · Mockito · Testcontainers · Docker · GitHub Actions
 
-## Run it (only Docker needed)
+---
 
-**First time:** copy `.env.example` to `.env` and set your own admin key (see the comment inside).
+## Quick start (only Docker needed)
 
-```bash
-docker compose up --build -d     # build + start app and database
-docker compose logs -f app       # watch the logs (Ctrl+C to stop watching)
-docker compose run --rm tests    # run all tests
-docker compose down              # stop (data is kept)
-docker compose down -v           # stop and delete the database data
+1. Copy `.env.example` to `.env` and set `BOOTSTRAP_ADMIN_API_KEY` (instructions inside).
+2. Start everything:
+   ```powershell
+   docker compose up --build -d
+   ```
+3. Watch the 3-minute demo of every feature:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\scripts\demo.ps1
+   ```
+4. Explore the API: **http://localhost:8080/swagger-ui.html** → *Authorize* → paste your `pg_` key.
+
+| Command | What it does |
+|---|---|
+| `docker compose up --build -d` | build + start app, PostgreSQL and Redis |
+| `docker compose logs -f app` | follow the app logs |
+| `docker compose run --rm tests` | 182 unit tests |
+| `docker compose run --rm integration-tests` | unit + 12 integration tests (real PostgreSQL/Redis via Testcontainers) |
+| `docker compose down` / `down -v` | stop (keep data) / stop and delete data |
+
+### Use real OpenAI
+A free **mock AI** answers by default (it echoes your message, so masking is visible). For real answers, add to `.env`:
 ```
-
-App: http://localhost:8080 · Health (public): http://localhost:8080/actuator/health
-
-## Authentication
-Every API call needs an API key:
+AI_ROUTING=openai          # or "openai,mock" = fall back to the mock if OpenAI is down
+OPENAI_API_KEY=sk-...
 ```
-Authorization: Bearer pg_xxxxxxxx
-```
-- The **first admin** (`admin@promptguard.local`) uses the key from `BOOTSTRAP_ADMIN_API_KEY` in `.env`. If that's empty, a random key is printed once in the log on first startup.
-- Admins create other users with `POST /api/v1/users`. The response contains the new user's key, **shown only once**.
+then `docker compose up -d`. Employees only ever hold their own `pg_` key, never the company's OpenAI key.
 
-**Lost the admin key?** Delete the bootstrap admin and restart. It is recreated with the key from `.env`:
+### Authentication
+Every call (except health and API docs) needs `Authorization: Bearer pg_...`.
+The first admin (`admin@promptguard.local`) uses `BOOTSTRAP_ADMIN_API_KEY` from `.env`. Admins create users with `POST /api/v1/users`; the new key is shown **once**.
+
+**Lost the admin key?** Delete the bootstrap admin and restart; it's recreated with the key from `.env`:
 ```powershell
 docker exec promptguard-db psql -U promptguard -d promptguard -c "DELETE FROM app_users WHERE email = 'admin@promptguard.local';"
 ```
@@ -49,92 +97,75 @@ docker exec promptguard-db psql -U promptguard -d promptguard -c "DELETE FROM ap
 docker compose restart app
 ```
 
-## Try the API (PowerShell)
+---
 
-```powershell
-$key = (Select-String -Path .env -Pattern 'pg_[A-Za-z0-9_-]+').Matches[0].Value
-$h = @{ Authorization = "Bearer $key" }
-
-# who am I?
-Invoke-RestMethod http://localhost:8080/api/v1/me -Headers $h
-
-# the gateway: an OpenAI-style chat request (mock AI echoes your message back, restored)
-Invoke-WebRequest -Method Post -Uri http://localhost:8080/v1/chat/completions -Headers $h -ContentType 'application/json' -Body '{"messages":[{"role":"user","content":"Write a reply to john@acme.com"}]}' | Select-Object StatusCode, Headers, Content
-
-# see what the AI actually received (masked) in the audit log
-Invoke-RestMethod "http://localhost:8080/api/v1/audit-logs?size=5" -Headers $h | ConvertTo-Json -Depth 5
-
-# test detection only, without calling any AI
-Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/scan -Headers $h -ContentType 'application/json' -Body '{"text":"Email john@acme.com, card 4111 1111 1111 1111"}' | ConvertTo-Json -Depth 5
-
-# create a team, then an employee in it (response shows the employee's key once)
-Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/teams -Headers $h -ContentType 'application/json' -Body '{"name":"Engineering","monthlyBudgetUsd":500}'
-Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/users -Headers $h -ContentType 'application/json' -Body '{"email":"amal@acme.com","fullName":"Amal Perera","role":"EMPLOYEE","teamId":1}'
-```
-
-## Endpoints
+## API
 
 | Method | URL | Who | Result |
 |---|---|---|---|
 | GET | `/actuator/health` | public | `{"status":"UP"}` |
-| POST | `/v1/chat/completions` | any user | **the gateway**: OpenAI format; 400 blocked · 429 rate limit / budget · 502 AI failed |
-| GET | `/api/v1/audit-logs?userId&teamId&outcome&decision&from&to&page&size` | COMPLIANCE, ADMIN | audit search (masked prompts) |
-| GET | `/api/v1/usage?groupBy=TEAM\|USER\|MODEL&from&to&teamId` | TEAM_ADMIN (own team), COMPLIANCE, ADMIN | usage + cost report |
+| GET | `/swagger-ui.html`, `/v3/api-docs` | public | interactive docs / OpenAPI spec |
+| POST | `/v1/chat/completions` | any user | **the gateway** (OpenAI format): 400 blocked · 429 rate limit/budget · 502 all providers failed |
+| POST | `/api/v1/scan` | any user | detection + decision without calling an AI |
+| GET | `/api/v1/me` | any user | your profile |
+| GET | `/api/v1/teams`, `/api/v1/teams/{id}` | TEAM_ADMIN, COMPLIANCE, ADMIN | teams |
+| POST | `/api/v1/teams` | ADMIN | create team |
 | GET | `/api/v1/teams/{id}/budget` | TEAM_ADMIN (own team), COMPLIANCE, ADMIN | spent this month vs budget |
 | PUT | `/api/v1/teams/{id}/budget` | ADMIN | `{"monthlyBudgetUsd":250}` (0 = unlimited) |
-| GET/POST/DELETE | `/api/v1/keywords` | COMPLIANCE, ADMIN | custom sensitive keywords |
+| GET / PUT | `/api/v1/policies`, `/api/v1/policies/{type}` | COMPLIANCE, ADMIN | view / change rules |
+| GET / POST / DELETE | `/api/v1/keywords` | COMPLIANCE, ADMIN | custom sensitive keywords |
+| GET | `/api/v1/audit-logs?userId&teamId&outcome&decision&from&to&page&size` | COMPLIANCE, ADMIN | audit search (masked prompts) |
+| GET | `/api/v1/usage?groupBy=TEAM\|USER\|MODEL&from&to&teamId` | TEAM_ADMIN (own team), COMPLIANCE, ADMIN | usage + cost report |
 | GET | `/api/v1/providers` | ADMIN | routing order + circuit breaker state |
+| POST / GET | `/api/v1/users`, `/api/v1/users/{id}` | ADMIN | create (returns key once) / list / get |
+| POST | `/api/v1/users/{id}/api-key`, `/api/v1/users/{id}/deactivate` | ADMIN | rotate key / soft delete |
 
-Gateway response headers: `X-PromptGuard-Decision`, `-Detections`, `-Audit-Id`, `-Provider` (openai/mock/cache), `-Cache` (HIT/MISS), `-Response-Redactions`.
-| GET | `/api/v1/me` | any user | your profile |
-| POST | `/api/v1/scan` | any user | decision (ALLOW/MASK/BLOCK) + masked text |
-| GET | `/api/v1/teams`, `/api/v1/teams/{id}` | TEAM_ADMIN, COMPLIANCE, ADMIN | teams |
-| POST | `/api/v1/teams` | ADMIN | 201 created |
-| GET | `/api/v1/policies` | COMPLIANCE, ADMIN | all rules |
-| PUT | `/api/v1/policies/{type}` | COMPLIANCE, ADMIN | update a rule |
-| POST | `/api/v1/users` | ADMIN | 201 + API key (once) |
-| GET | `/api/v1/users`, `/api/v1/users/{id}` | ADMIN | users |
-| POST | `/api/v1/users/{id}/api-key` | ADMIN | rotate key |
-| POST | `/api/v1/users/{id}/deactivate` | ADMIN | soft delete |
+**Gateway response headers:** `X-PromptGuard-Decision`, `-Detections`, `-Audit-Id`, `-Provider` (openai / mock / cache), `-Cache` (HIT / MISS), `-Response-Redactions`.
+**Errors** are JSON: `400` invalid · `401` no/invalid key · `403` wrong role · `404` not found · `409` duplicate · `429` limits. Gateway errors use OpenAI's `{"error":{...}}` format.
 
-Errors are always JSON: `400` invalid input · `401` no/invalid key · `403` wrong role · `404` not found · `409` duplicate.
+---
 
-## Learning docs
-1. [Java basics for this project](docs/01-java-basics.md)
-2. [Architecture: how everything connects](docs/02-architecture.md)
-3. [Phase 0 code walkthrough](docs/03-phase0-walkthrough.md)
-4. [Phase 1 walkthrough: detection engine](docs/04-phase1-walkthrough.md)
-5. [Phase 2 walkthrough: policy engine + security](docs/05-phase2-walkthrough.md)
-6. [Phase 3 walkthrough: the gateway](docs/06-phase3-walkthrough.md)
-7. [Phase 4 walkthrough: budgets, limits, reports, keywords](docs/07-phase4-walkthrough.md)
-8. [Phase 5 walkthrough: injection, response scanning, failover, Redis](docs/08-phase5-walkthrough.md)
-
-## Use real OpenAI
-By default a free **mock AI** answers (it echoes your message). For real answers, add to `.env`:
-```
-AI_ROUTING=openai          # or "openai,mock" = fall back to the mock if OpenAI is down
-OPENAI_API_KEY=sk-...
-```
-Then run `docker compose up -d`. Employees only ever hold their `pg_` key, never the company's OpenAI key.
+## Quality
+- **194 automated tests:** 182 unit tests (JUnit 5, Mockito, AssertJ, parameterized and concurrency tests, MockMvc web tests) + 12 integration tests booting the whole app against real PostgreSQL and Redis (Testcontainers)
+- **CI:** GitHub Actions runs every test and builds the Docker image on each push
+- **Schema** versioned with Flyway (4 migrations); Hibernate only validates
+- **Layered architecture:** controller → service → repository, DTOs at the edges
 
 ## Project structure
 ```
 src/main/java/com/promptguard/
-├── controller/   HTTP endpoints
-├── service/      business logic (teams, users, scan)
-├── detection/    detectors, detection + masking engine
+├── gateway/      /v1/chat/completions pipeline, AiRouter, providers, cost, audit
+├── detection/    detectors (regex, Luhn, keywords, injection), masking engine
 ├── policy/       policy engine (ALLOW / MASK / BLOCK)
-├── gateway/      /v1/chat/completions pipeline, AI providers, cost, audit
-├── limits/       rate limiters (in-memory / Redis token bucket), team budgets
+├── limits/       rate limiters (in-memory / Redis Lua), team budgets
 ├── cache/        response cache (Redis / no-op)
 ├── sync/         keyword change events + Redis pub/sub
-├── config/       shared beans (Clock)
 ├── security/     API keys, auth filter, access rules, bootstrap admin
-├── repository/   database access
-├── entity/       database tables as Java classes
-├── dto/          JSON request/response shapes
+├── controller/   admin REST endpoints
+├── service/      business logic (teams, users, usage, keywords, protection)
+├── repository/   Spring Data repositories, JPQL, Specifications
+├── entity/       JPA entities
+├── dto/          request/response records
+├── config/       Clock, OpenAPI
 └── exception/    custom exceptions + global error handler
-src/main/resources/
-├── application.yml
-└── db/migration/   Flyway SQL migrations
+src/main/resources/db/migration/   Flyway V1–V4
+src/test/java/.../it/              integration tests (Testcontainers)
+scripts/demo.ps1                   live demo
 ```
+
+## Documentation
+- 🎤 **[Interview guide](docs/INTERVIEW.md)**: pitch, demo narration, design decisions, Q&A
+- 🗺️ [Project plan](PLAN.md): all phases and what's next
+- Learning docs, written while building:
+  [Java basics](docs/01-java-basics.md) ·
+  [Architecture](docs/02-architecture.md) ·
+  [Phase 0](docs/03-phase0-walkthrough.md) ·
+  [Phase 1: detection](docs/04-phase1-walkthrough.md) ·
+  [Phase 2: policy + security](docs/05-phase2-walkthrough.md) ·
+  [Phase 3: gateway](docs/06-phase3-walkthrough.md) ·
+  [Phase 4: budgets + reports](docs/07-phase4-walkthrough.md) ·
+  [Phase 5: injection, failover, Redis](docs/08-phase5-walkthrough.md) ·
+  [Phase 6: tests, CI, docs](docs/09-phase6-walkthrough.md)
+
+## Known limitations
+No streaming responses yet · regex-based detection (false positives/negatives possible) · budget is a soft limit · single tenant · no dashboard UI (API + Swagger). See [INTERVIEW.md §8](docs/INTERVIEW.md#8-honest-limitations-and-what-youd-do-next).

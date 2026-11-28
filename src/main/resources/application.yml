@@ -40,6 +40,16 @@ server:
     # Our GlobalExceptionHandler builds error responses; never leak stack traces to clients.
     include-stacktrace: never
 
+springdoc:
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:true}
+  swagger-ui:
+    enabled: ${SWAGGER_ENABLED:true}
+    # sort endpoints alphabetically and keep the entered API key when the page reloads
+    operations-sorter: alpha
+    tags-sorter: alpha
+    persist-authorization: true
+
 management:
   endpoints:
     web:

@@ -125,21 +125,30 @@ Tick each box `[x]` when it is done. Every phase ends with code that **runs** an
 
 ---
 
-## Phase 6: Stretch / polish
-- [ ] Dashboard login with email + password (BCrypt)
+## Phase 6: Quality and interview readiness ✅
+- [x] Swagger / OpenAPI docs (`/swagger-ui.html`, `/v3/api-docs`)
+- [x] Integration tests with Testcontainers: 12 tests on real PostgreSQL + Redis
+- [x] `docker compose run --rm integration-tests`
+- [x] GitHub Actions CI: all tests + Docker image build on every push
+- [x] Live demo script (`scripts/demo.ps1`), tested in Windows PowerShell 5.1
+- [x] Interview guide ([docs/INTERVIEW.md](docs/INTERVIEW.md))
+- [x] README rewrite: features, architecture diagram, quick start, API table
+- [x] Walkthrough: [docs/09-phase6-walkthrough.md](docs/09-phase6-walkthrough.md)
+
+## Backlog: optional extras (pick any)
+- [ ] Dashboard login with email + password (BCrypt) + simple admin UI
 - [ ] Approval workflow (blocked prompt → "request exception" → manager approves)
 - [ ] Real-time alerts + user risk score (`@Async`, Spring events)
 - [ ] Monthly compliance report (CSV / PDF)
+- [ ] Streaming responses (`stream: true`, Server-Sent Events)
 - [ ] Multi-tenancy (many companies in one deployment)
-- [ ] Swagger / OpenAPI docs (`/swagger-ui.html`)
-- [ ] Integration tests with Testcontainers
-- [ ] GitHub Actions CI (build + test on every push)
-- [ ] Simple admin dashboard UI
+- [ ] Test coverage report in CI (JaCoCo)
 
 ---
 
-## Interview checklist
-- [ ] README with architecture diagram and "why" for each decision
-- [ ] Runs with one command: `docker compose up`
-- [ ] Tests pass
-- [ ] Live demo script: send a prompt with a card number → watch it get masked → see the audit log
+## Interview checklist ✅
+- [x] README with architecture diagram and "why" for each decision
+- [x] Runs with one command: `docker compose up`
+- [x] Tests pass (194), CI on every push
+- [x] Live demo script: masked prompt → blocked card → audit log, cache, budgets
+- [ ] **You:** push, check the CI badge is green, rehearse the demo 2–3 times with [INTERVIEW.md](docs/INTERVIEW.md)

@@ -24,6 +24,7 @@ import static com.promptguard.entity.Role.TEAM_ADMIN;
  * <pre>
  *   URL                              EMPLOYEE  TEAM_ADMIN  COMPLIANCE  ADMIN
  *   GET  /actuator/health            public (no key needed)
+ *   /swagger-ui.html, /v3/api-docs   public (API documentation)
  *   POST /v1/chat/completions           ✓          ✓           ✓         ✓
  *   POST /api/v1/scan                   ✓          ✓           ✓         ✓
  *   GET  /api/v1/me                     ✓          ✓           ✓         ✓
@@ -64,6 +65,8 @@ public class SecurityConfig {
 
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health", "/error").permitAll()
+                        // API documentation (Phase 6). Turn off in production with SWAGGER_ENABLED=false.
+                        .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/v1/chat/completions").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/scan").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/me").authenticated()

@@ -3,6 +3,8 @@ package com.promptguard.gateway;
 import com.promptguard.gateway.dto.ChatCompletionRequest;
 import com.promptguard.gateway.dto.ChatCompletionResponse;
 import com.promptguard.security.AuthenticatedUser;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -31,6 +33,7 @@ import org.springframework.web.bind.annotation.RestController;
  *   X-PromptGuard-Response-Redactions: 0                   (Phase 5)
  * </pre>
  */
+@Tag(name = "Gateway", description = "The protected, OpenAI-compatible AI endpoint")
 @RestController
 @RequestMapping("/v1")
 public class GatewayController {
@@ -41,6 +44,12 @@ public class GatewayController {
         this.gatewayService = gatewayService;
     }
 
+    /** {@code @Operation}: extra text shown for this endpoint in Swagger UI. */
+    @Operation(summary = "OpenAI-compatible chat completion, protected by PromptGuard",
+            description = "Masks sensitive data before the AI sees it, restores it in the answer, "
+                    + "blocks forbidden data and prompt injection (400), enforces rate limits and budgets (429), "
+                    + "and fails over between AI providers (502 only if all fail). "
+                    + "Send \"temperature\": 0 to allow cached answers.")
     @PostMapping("/chat/completions")
     public ResponseEntity<ChatCompletionResponse> chat(@Valid @RequestBody ChatCompletionRequest request,
                                                        @AuthenticationPrincipal AuthenticatedUser me) {
