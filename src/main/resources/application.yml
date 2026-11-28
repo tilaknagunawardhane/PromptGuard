@@ -39,6 +39,12 @@ management:
       exposure:
         include: health,info
 
+promptguard:
+  bootstrap:
+    # Optional: a fixed API key for the first admin (must start with "pg_").
+    # If empty, a random key is generated on first startup and printed in the log once.
+    admin-api-key: ${BOOTSTRAP_ADMIN_API_KEY:}
+
 logging:
   level:
     com.promptguard: DEBUG

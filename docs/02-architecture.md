@@ -133,7 +133,9 @@ src/main/resources/
     └── V1__initial_schema.sql   ← creates the tables (Flyway)
 ```
 
-Phase 1 added `detection/` (see [04-phase1-walkthrough.md](04-phase1-walkthrough.md)). Later phases add `policy/`, `gateway/`, `provider/`, `security/`.
+Phase 1 added `detection/` (see [04-phase1-walkthrough.md](04-phase1-walkthrough.md)).
+Phase 2 added `policy/` and `security/` (see [05-phase2-walkthrough.md](05-phase2-walkthrough.md)). Since Phase 2, every request first passes through the Spring Security filter chain, which checks the API key and the role **before** the controller runs.
+Later phases add `gateway/` and `provider/`.
 
 ---
 

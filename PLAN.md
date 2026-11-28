@@ -46,19 +46,26 @@ Tick each box `[x]` when it is done. Every phase ends with code that **runs** an
 
 ---
 
-## Phase 2: Policy engine + security
+## Phase 2: Policy engine + security ✅
 **Goal:** Admins decide what happens to each data type, and only known users can use the gateway.
 
-- [ ] `PolicyService`: for each detection, look up the rule → `ALLOW` / `MASK` / `BLOCK`
-- [ ] Overall decision: if any rule says BLOCK, the whole prompt is blocked
-- [ ] Policy admin API: list / update rules
-- [ ] User management API (create user, assign team and role)
-- [ ] Spring Security:
-  - [ ] API-key login for the gateway (like OpenAI's `Authorization: Bearer ...`)
-  - [ ] Role checks (`EMPLOYEE`, `TEAM_ADMIN`, `COMPLIANCE_OFFICER`, `ADMIN`)
-- [ ] Passwords and API keys stored as **hashes** (BCrypt), never plain text
+- [x] `PolicyService`: for each detection, look up the rule → `ALLOW` / `MASK` / `BLOCK`
+- [x] Overall decision: strictest action wins (one BLOCK blocks the whole prompt)
+- [x] Safe defaults: missing rule → MASK, disabled rule → ALLOW
+- [x] `/scan` now shows the decision, what blocked it, and an action per finding
+- [x] Policy admin API: list / update rules
+- [x] User management API: create, list, get, rotate API key, deactivate (soft delete)
+- [x] `GET /api/v1/me`
+- [x] Spring Security:
+  - [x] API-key login (`Authorization: Bearer pg_...`), same style as OpenAI
+  - [x] Role rules in one place, deny-by-default
+  - [x] JSON 401 / 403 errors
+- [x] API keys stored as **SHA-256 hashes** (why not BCrypt: see walkthrough). Passwords + BCrypt come with the dashboard login in Phase 6
+- [x] First-admin bootstrap (key from `.env` or printed once)
+- [x] 91 tests passing
+- [x] Walkthrough: [docs/05-phase2-walkthrough.md](docs/05-phase2-walkthrough.md)
 
-**What you learn:** enums, switch expressions, Spring Security filters, hashing, authorization.
+**What you learn:** Spring Security filters, authentication vs authorization, hashing, enums as ordered values, soft deletes, N+1 queries.
 
 ---
 
@@ -101,6 +108,7 @@ Tick each box `[x]` when it is done. Every phase ends with code that **runs** an
 ---
 
 ## Phase 6: Stretch / polish
+- [ ] Dashboard login with email + password (BCrypt)
 - [ ] Approval workflow (blocked prompt → "request exception" → manager approves)
 - [ ] Real-time alerts + user risk score (`@Async`, Spring events)
 - [ ] Monthly compliance report (CSV / PDF)

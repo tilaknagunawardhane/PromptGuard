@@ -39,6 +39,9 @@ services:
       DB_URL: jdbc:postgresql://db:5432/promptguard
       DB_USERNAME: promptguard
       DB_PASSWORD: promptguard
+      # Read from the .env file next to this file (git-ignored). See .env.example.
+      # ${NAME:-} = use NAME if set, otherwise empty (then a random key is generated and logged once).
+      BOOTSTRAP_ADMIN_API_KEY: ${BOOTSTRAP_ADMIN_API_KEY:-}
     ports:
       - "8080:8080"
 

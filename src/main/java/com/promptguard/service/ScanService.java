@@ -5,49 +5,79 @@ import com.promptguard.detection.DetectionService;
 import com.promptguard.detection.MaskedSpan;
 import com.promptguard.detection.MaskingResult;
 import com.promptguard.detection.MaskingService;
+import com.promptguard.dto.DetectionResult;
 import com.promptguard.dto.ScanResponse;
 import com.promptguard.entity.DetectorType;
+import com.promptguard.policy.EvaluatedDetection;
+import com.promptguard.policy.PolicyDecision;
+import com.promptguard.policy.PolicyService;
 import org.springframework.stereotype.Service;
 
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
- * Connects the detection engine to the API: detect → mask → build response.
+ * Connects the engine to the API: <b>detect → apply policy → mask → build response</b>.
  *
- * <p>Why a separate service instead of doing this in the controller? The controller should
- * only deal with HTTP. In Phase 3 the gateway will reuse DetectionService and MaskingService
- * the same way, and keeping the steps here makes that reuse obvious.
- *
- * <p>No {@code @Transactional}: this flow never touches the database.
+ * <p>The gateway in Phase 3 will run the same first three steps, then call the AI.
  */
 @Service
 public class ScanService {
 
     private final DetectionService detectionService;
+    private final PolicyService policyService;
     private final MaskingService maskingService;
 
-    public ScanService(DetectionService detectionService, MaskingService maskingService) {
+    public ScanService(DetectionService detectionService, PolicyService policyService,
+                       MaskingService maskingService) {
         this.detectionService = detectionService;
+        this.policyService = policyService;
         this.maskingService = maskingService;
     }
 
     public ScanResponse scan(String text) {
-        List<Detection> detections = detectionService.detect(text);          // 1. find
-        MaskingResult result = maskingService.mask(text, detections);        // 2. mask
+        // 1. find everything
+        List<Detection> detections = detectionService.detect(text);
 
-        // 3. Count per type with the Streams API:
-        //    groupingBy(type) puts spans into buckets by type, counting() counts each bucket.
-        //    The EnumMap::new argument says "use an EnumMap", so JSON keys come out in enum order.
-        Map<DetectorType, Long> countsByType = result.spans().stream()
+        // 2. ask the policy what to do with each finding
+        PolicyDecision decision = policyService.evaluate(detections);
+
+        // 3. hide everything that isn't ALLOW (MASK and BLOCK values)
+        MaskingResult masked = maskingService.mask(text, decision.detectionsToHide());
+
+        // 4. build the response
+        // Look up which token replaced the value at each start position.
+        Map<Integer, String> tokenByStart = new HashMap<>();
+        for (MaskedSpan span : masked.spans()) {
+            tokenByStart.put(span.start(), span.token());
+        }
+
+        List<DetectionResult> results = decision.evaluated().stream()
+                .map(e -> toResult(e, tokenByStart))
+                .toList();
+
+        Map<DetectorType, Long> countsByType = detections.stream()
                 .collect(Collectors.groupingBy(
-                        MaskedSpan::type,
+                        Detection::type,
                         () -> new EnumMap<>(DetectorType.class),
                         Collectors.counting()));
 
-        // Note: result.tokenToValue() (the secret map) is intentionally NOT put in the response.
-        return new ScanResponse(result.maskedText(), result.spans().size(), countsByType, result.spans());
+        // masked.tokenToValue() (the secret map) is intentionally NOT put in the response.
+        return new ScanResponse(
+                decision.overall(),
+                decision.blockingTypes(),
+                masked.maskedText(),
+                detections.size(),
+                countsByType,
+                results);
+    }
+
+    private static DetectionResult toResult(EvaluatedDetection e, Map<Integer, String> tokenByStart) {
+        Detection d = e.detection();
+        // get() returns null when not found: exactly what we want for ALLOW (no token)
+        return new DetectionResult(d.type(), d.start(), d.end(), e.action(), tokenByStart.get(d.start()));
     }
 }

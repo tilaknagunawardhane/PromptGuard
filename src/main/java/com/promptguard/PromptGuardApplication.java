@@ -2,6 +2,7 @@ package com.promptguard;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration;
 
 /**
  * The starting point of the whole application.
@@ -16,7 +17,10 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
  *   <li><b>Configuration</b>: this class may define extra beans if needed.</li>
  * </ol>
  */
-@SpringBootApplication
+@SpringBootApplication(
+        // Spring Security normally creates a default user "user" with a random password and
+        // prints it at startup. We authenticate with API keys instead, so turn that off.
+        exclude = UserDetailsServiceAutoConfiguration.class)
 public class PromptGuardApplication {
 
     public static void main(String[] args) {

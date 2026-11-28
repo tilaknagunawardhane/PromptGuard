@@ -3,59 +3,93 @@
 **A privacy firewall between employees and AI tools.**
 PromptGuard sits between your company and AI providers (OpenAI, Claude, Gemini). It masks sensitive data before it leaves the company, restores it in the AI's answer, enforces budgets, and keeps a full audit trail. It's a drop-in replacement for the OpenAI API.
 
-> Status: **Phase 1 done** (detection engine). See [PLAN.md](PLAN.md) for all phases.
+> Status: **Phase 2 done** (policy engine + API-key security). See [PLAN.md](PLAN.md) for all phases.
 
 ---
 
 ## Tech stack
-Java 21 · Spring Boot 3.5 · Spring Data JPA (Hibernate) · PostgreSQL 16 · Flyway · JUnit 5 + Mockito · Docker
+Java 21 · Spring Boot 3.5 · Spring Security · Spring Data JPA (Hibernate) · PostgreSQL 16 · Flyway · JUnit 5 + Mockito · Docker
 
 ## Run it (only Docker needed)
+
+**First time:** copy `.env.example` to `.env` and set your own admin key (see the comment inside).
 
 ```bash
 docker compose up --build -d     # build + start app and database
 docker compose logs -f app       # watch the logs (Ctrl+C to stop watching)
-docker compose run --rm tests    # run unit tests
+docker compose run --rm tests    # run all tests
 docker compose down              # stop (data is kept)
 docker compose down -v           # stop and delete the database data
 ```
 
-App: http://localhost:8080 · Health: http://localhost:8080/actuator/health
+App: http://localhost:8080 · Health (public): http://localhost:8080/actuator/health
+
+## Authentication
+Every API call needs an API key:
+```
+Authorization: Bearer pg_xxxxxxxx
+```
+- The **first admin** (`admin@promptguard.local`) uses the key from `BOOTSTRAP_ADMIN_API_KEY` in `.env`. If that's empty, a random key is printed once in the log on first startup.
+- Admins create other users with `POST /api/v1/users`. The response contains the new user's key, **shown only once**.
+
+**Lost the admin key?** Delete the bootstrap admin and restart. It is recreated with the key from `.env`:
+```powershell
+docker exec promptguard-db psql -U promptguard -d promptguard -c "DELETE FROM app_users WHERE email = 'admin@promptguard.local';"
+```
+```powershell
+docker compose restart app
+```
 
 ## Try the API (PowerShell)
 
 ```powershell
-# create a team
-Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/teams -ContentType 'application/json' -Body '{"name":"Engineering","monthlyBudgetUsd":500}'
+$key = (Select-String -Path .env -Pattern 'pg_[A-Za-z0-9_-]+').Matches[0].Value
+$h = @{ Authorization = "Bearer $key" }
 
-# list teams
-Invoke-RestMethod http://localhost:8080/api/v1/teams
+# who am I?
+Invoke-RestMethod http://localhost:8080/api/v1/me -Headers $h
+
+# watch sensitive data get masked / blocked
+Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/scan -Headers $h -ContentType 'application/json' -Body '{"text":"Email john@acme.com, card 4111 1111 1111 1111"}' | ConvertTo-Json -Depth 5
+
+# create a team, then an employee in it (response shows the employee's key once)
+Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/teams -Headers $h -ContentType 'application/json' -Body '{"name":"Engineering","monthlyBudgetUsd":500}'
+Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/users -Headers $h -ContentType 'application/json' -Body '{"email":"amal@acme.com","fullName":"Amal Perera","role":"EMPLOYEE","teamId":1}'
 ```
 
-| Method | URL | Result |
-|---|---|---|
-| POST | `/api/v1/teams` | 201 created · 400 invalid · 409 duplicate |
-| GET | `/api/v1/teams` | 200 list |
-| GET | `/api/v1/teams/{id}` | 200 · 404 not found |
-| POST | `/api/v1/scan` | 200 masked text + what was found · 400 blank text |
+## Endpoints
 
-```powershell
-# watch sensitive data get masked
-Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/scan -ContentType 'application/json' -Body '{"text":"Email john@acme.com, card 4111 1111 1111 1111"}'
-```
+| Method | URL | Who | Result |
+|---|---|---|---|
+| GET | `/actuator/health` | public | `{"status":"UP"}` |
+| GET | `/api/v1/me` | any user | your profile |
+| POST | `/api/v1/scan` | any user | decision (ALLOW/MASK/BLOCK) + masked text |
+| GET | `/api/v1/teams`, `/api/v1/teams/{id}` | TEAM_ADMIN, COMPLIANCE, ADMIN | teams |
+| POST | `/api/v1/teams` | ADMIN | 201 created |
+| GET | `/api/v1/policies` | COMPLIANCE, ADMIN | all rules |
+| PUT | `/api/v1/policies/{type}` | COMPLIANCE, ADMIN | update a rule |
+| POST | `/api/v1/users` | ADMIN | 201 + API key (once) |
+| GET | `/api/v1/users`, `/api/v1/users/{id}` | ADMIN | users |
+| POST | `/api/v1/users/{id}/api-key` | ADMIN | rotate key |
+| POST | `/api/v1/users/{id}/deactivate` | ADMIN | soft delete |
+
+Errors are always JSON: `400` invalid input · `401` no/invalid key · `403` wrong role · `404` not found · `409` duplicate.
 
 ## Learning docs
 1. [Java basics for this project](docs/01-java-basics.md)
 2. [Architecture: how everything connects](docs/02-architecture.md)
 3. [Phase 0 code walkthrough](docs/03-phase0-walkthrough.md)
 4. [Phase 1 walkthrough: detection engine](docs/04-phase1-walkthrough.md)
+5. [Phase 2 walkthrough: policy engine + security](docs/05-phase2-walkthrough.md)
 
 ## Project structure
 ```
 src/main/java/com/promptguard/
-├── detection/    detectors, detection + masking engine
 ├── controller/   HTTP endpoints
-├── service/      business logic
+├── service/      business logic (teams, users, scan)
+├── detection/    detectors, detection + masking engine
+├── policy/       policy engine (ALLOW / MASK / BLOCK)
+├── security/     API keys, auth filter, access rules, bootstrap admin
 ├── repository/   database access
 ├── entity/       database tables as Java classes
 ├── dto/          JSON request/response shapes
