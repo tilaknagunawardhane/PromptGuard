@@ -1,0 +1,117 @@
+# PromptGuard: Project Plan
+
+> A privacy firewall between employees and AI tools (ChatGPT, Claude, Gemini).
+> It masks sensitive data before it leaves the company, controls AI spending, and keeps a full audit trail.
+
+Tick each box `[x]` when it is done. Every phase ends with code that **runs** and is **committed to Git**.
+
+---
+
+## Phase 0: Foundation (setup) ✅ *current*
+**Goal:** An empty but working Spring Boot app running in Docker with a PostgreSQL database.
+
+- [x] Phase plan (this file)
+- [x] Learning docs: Java basics, architecture, code walkthrough
+- [x] Spring Boot project skeleton (Maven, Java 21)
+- [x] Dockerfile + docker-compose (app + PostgreSQL), so nothing needs installing except Docker
+- [x] Database schema with Flyway migrations
+- [x] Entities: `Team`, `AppUser`, `PolicyRule`, `AuditLog`
+- [x] Repositories (database access)
+- [x] First complete feature: **Teams API** (create / list / get), the template for every later feature
+- [x] Global error handling (clean JSON errors)
+- [x] Git repository + first commit
+
+**What you learn:** classes, objects, annotations, Spring Boot layers, JPA, Docker basics.
+
+---
+
+## Phase 1: The detection engine (the heart of the project)
+**Goal:** Given any text, find sensitive data and mask it in a reversible way.
+
+- [ ] `Detector` interface + one class per data type:
+  - [ ] `EmailDetector`
+  - [ ] `PhoneDetector`
+  - [ ] `CreditCardDetector` (with **Luhn check**, so random numbers are not flagged)
+  - [ ] `ApiKeyDetector` (OpenAI / AWS / GitHub key patterns)
+  - [ ] `NationalIdDetector`
+- [ ] `Detection` record (type, start, end, value)
+- [ ] `MaskingService`: replaces values with tokens like `<EMAIL_1>` and keeps a token map
+- [ ] `UnmaskingService`: puts the real values back into the AI response
+- [ ] `POST /api/v1/scan` endpoint to test detection without calling any AI
+- [ ] Unit tests for every detector (JUnit 5)
+
+**What you learn:** interfaces, polymorphism, Strategy pattern, regex, `List`/`Map`, records, unit testing.
+
+---
+
+## Phase 2: Policy engine + security
+**Goal:** Admins decide what happens to each data type, and only known users can use the gateway.
+
+- [ ] `PolicyService`: for each detection, look up the rule → `ALLOW` / `MASK` / `BLOCK`
+- [ ] Overall decision: if any rule says BLOCK, the whole prompt is blocked
+- [ ] Policy admin API: list / update rules
+- [ ] User management API (create user, assign team and role)
+- [ ] Spring Security:
+  - [ ] API-key login for the gateway (like OpenAI's `Authorization: Bearer ...`)
+  - [ ] Role checks (`EMPLOYEE`, `TEAM_ADMIN`, `COMPLIANCE_OFFICER`, `ADMIN`)
+- [ ] Passwords and API keys stored as **hashes** (BCrypt), never plain text
+
+**What you learn:** enums, switch expressions, Spring Security filters, hashing, authorization.
+
+---
+
+## Phase 3: The gateway (drop-in OpenAI-compatible API)
+**Goal:** Companies change ONE setting (the base URL) and all their AI traffic is protected.
+
+- [ ] `POST /v1/chat/completions`: same request/response format as OpenAI
+- [ ] `AiProvider` interface + `MockAiProvider` (free, for development)
+- [ ] `OpenAiProvider` (real calls, API key from environment variable)
+- [ ] Full pipeline: authenticate → scan → policy → mask → call AI → scan response → unmask → audit
+- [ ] Audit log written for every request (masked prompt only, never the raw one)
+- [ ] Token counting + cost calculation per request
+
+**What you learn:** HTTP clients (`RestClient`), JSON mapping (Jackson), the Adapter pattern, transactions.
+
+---
+
+## Phase 4: Budgets, limits, reports
+**Goal:** Control cost and give managers visibility.
+
+- [ ] Monthly budget per team: block requests when it is exceeded
+- [ ] Rate limiting per user (e.g. 60 requests / minute)
+- [ ] Usage API: spending per team / user / model
+- [ ] Audit log search API (filter by user, date, action) with **pagination**
+- [ ] Custom company keywords (e.g. secret project names) as a detector
+
+**What you learn:** `BigDecimal` for money, JPQL queries, pagination, the Streams API, concurrency basics.
+
+---
+
+## Phase 5: Advanced features (V2)
+- [ ] Prompt-injection detection ("ignore previous instructions...")
+- [ ] Response scanning (check the AI's answer for leaks too)
+- [ ] Multi-provider routing + failover (Resilience4j circuit breaker)
+- [ ] Redis response cache (same prompt → cached answer, saves money)
+- [ ] Add Redis to docker-compose
+
+**What you learn:** circuit breakers, caching, hashing, more design patterns.
+
+---
+
+## Phase 6: Stretch / polish
+- [ ] Approval workflow (blocked prompt → "request exception" → manager approves)
+- [ ] Real-time alerts + user risk score (`@Async`, Spring events)
+- [ ] Monthly compliance report (CSV / PDF)
+- [ ] Multi-tenancy (many companies in one deployment)
+- [ ] Swagger / OpenAPI docs (`/swagger-ui.html`)
+- [ ] Integration tests with Testcontainers
+- [ ] GitHub Actions CI (build + test on every push)
+- [ ] Simple admin dashboard UI
+
+---
+
+## Interview checklist
+- [ ] README with architecture diagram and "why" for each decision
+- [ ] Runs with one command: `docker compose up`
+- [ ] Tests pass
+- [ ] Live demo script: send a prompt with a card number → watch it get masked → see the audit log

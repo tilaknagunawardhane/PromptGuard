@@ -1,0 +1,57 @@
+# docker-compose starts several containers together and connects them on a private network.
+#
+#   docker compose up --build        → build + start app and database
+#   docker compose down              → stop (data is kept in the "pgdata" volume)
+#   docker compose down -v           → stop AND delete the database data
+#   docker compose run --rm tests    → run the unit tests inside Docker
+#
+# NOTE: these passwords are for local development only. Never use them in production.
+
+services:
+
+  # ---------- PostgreSQL database ----------
+  db:
+    image: postgres:16-alpine
+    container_name: promptguard-db
+    environment:
+      POSTGRES_DB: promptguard
+      POSTGRES_USER: promptguard
+      POSTGRES_PASSWORD: promptguard
+    ports:
+      - "5432:5432"            # laptop port : container port (lets you connect with DBeaver/pgAdmin)
+    volumes:
+      - pgdata:/var/lib/postgresql/data   # keep data when the container is removed
+    healthcheck:               # "is the database ready to accept connections?"
+      test: ["CMD-SHELL", "pg_isready -U promptguard -d promptguard"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ---------- Our Spring Boot app ----------
+  app:
+    build: .                   # build using the Dockerfile in this folder
+    container_name: promptguard-app
+    depends_on:
+      db:
+        condition: service_healthy   # wait until the DB healthcheck passes
+    environment:
+      # Inside the Docker network, the database's hostname is the service name: "db".
+      DB_URL: jdbc:postgresql://db:5432/promptguard
+      DB_USERNAME: promptguard
+      DB_PASSWORD: promptguard
+    ports:
+      - "8080:8080"
+
+  # ---------- Test runner (only starts when you ask for it) ----------
+  tests:
+    image: maven:3.9-eclipse-temurin-21
+    profiles: ["test"]         # not started by "docker compose up"
+    working_dir: /app
+    volumes:
+      - .:/app                 # mount the project folder into the container
+      - m2cache:/root/.m2      # cache downloaded libraries between runs
+    command: mvn -B test
+
+volumes:
+  pgdata:
+  m2cache:

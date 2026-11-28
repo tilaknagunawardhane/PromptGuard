@@ -1,0 +1,44 @@
+# Application configuration. Spring Boot reads this file at startup.
+#
+# ${NAME:default} means: use the environment variable NAME if it exists, otherwise use "default".
+# docker-compose.yml sets these variables, so the same file works in Docker and on your laptop.
+
+spring:
+  application:
+    name: promptguard
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/promptguard}
+    username: ${DB_USERNAME:promptguard}
+    password: ${DB_PASSWORD:promptguard}
+
+  jpa:
+    hibernate:
+      # "validate" = Hibernate only CHECKS that entities match the tables; it never changes them.
+      # Flyway owns the schema (see db/migration). This avoids accidental data loss.
+      ddl-auto: validate
+    # Don't keep a DB session open while writing the HTTP response (avoids hidden slow queries).
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+server:
+  port: 8080
+  error:
+    # Our GlobalExceptionHandler builds error responses; never leak stack traces to clients.
+    include-stacktrace: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+logging:
+  level:
+    com.promptguard: DEBUG

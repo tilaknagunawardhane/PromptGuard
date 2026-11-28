@@ -1,0 +1,151 @@
+package com.promptguard.entity;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.Table;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+
+/**
+ * One record per request that passed through the gateway. Maps to {@code audit_logs}.
+ *
+ * <p>Audit logs are write-once: there are no setters for most fields after creation.
+ * An audit trail that can be edited isn't trustworthy.
+ *
+ * <p>IMPORTANT: we store the MASKED prompt only. If this table ever leaked,
+ * it must not leak the sensitive data we promised to protect.
+ */
+@Entity
+@Table(name = "audit_logs")
+public class AuditLog {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id")
+    private AppUser user;
+
+    /** The overall result for this request. */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 10)
+    private PolicyAction decision;
+
+    /** columnDefinition = "TEXT": unlimited length (a String defaults to VARCHAR(255)). */
+    @Column(name = "masked_prompt", columnDefinition = "TEXT")
+    private String maskedPrompt;
+
+    @Column(name = "detection_count", nullable = false)
+    private int detectionCount;
+
+    @Column(length = 50)
+    private String provider;
+
+    @Column(length = 100)
+    private String model;
+
+    // Integer/Long (boxed) instead of int/long: these can be null,
+    // e.g. a BLOCKED request never reached the AI, so it has no token counts.
+    @Column(name = "prompt_tokens")
+    private Integer promptTokens;
+
+    @Column(name = "completion_tokens")
+    private Integer completionTokens;
+
+    @Column(name = "cost_usd", precision = 12, scale = 6)
+    private BigDecimal costUsd;
+
+    @Column(name = "latency_ms")
+    private Long latencyMs;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt;
+
+    protected AuditLog() {
+    }
+
+    public AuditLog(AppUser user, PolicyAction decision, String maskedPrompt, int detectionCount) {
+        this.user = user;
+        this.decision = decision;
+        this.maskedPrompt = maskedPrompt;
+        this.detectionCount = detectionCount;
+    }
+
+    @PrePersist
+    void onCreate() {
+        this.createdAt = Instant.now();
+    }
+
+    /**
+     * Fill in the AI call details after the provider answers (Phase 3).
+     * One method instead of five setters keeps related data together.
+     */
+    public void recordAiCall(String provider, String model, Integer promptTokens,
+                             Integer completionTokens, BigDecimal costUsd, Long latencyMs) {
+        this.provider = provider;
+        this.model = model;
+        this.promptTokens = promptTokens;
+        this.completionTokens = completionTokens;
+        this.costUsd = costUsd;
+        this.latencyMs = latencyMs;
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public AppUser getUser() {
+        return user;
+    }
+
+    public PolicyAction getDecision() {
+        return decision;
+    }
+
+    public String getMaskedPrompt() {
+        return maskedPrompt;
+    }
+
+    public int getDetectionCount() {
+        return detectionCount;
+    }
+
+    public String getProvider() {
+        return provider;
+    }
+
+    public String getModel() {
+        return model;
+    }
+
+    public Integer getPromptTokens() {
+        return promptTokens;
+    }
+
+    public Integer getCompletionTokens() {
+        return completionTokens;
+    }
+
+    public BigDecimal getCostUsd() {
+        return costUsd;
+    }
+
+    public Long getLatencyMs() {
+        return latencyMs;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+}
