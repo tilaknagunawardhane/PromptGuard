@@ -133,7 +133,7 @@ src/main/resources/
     └── V1__initial_schema.sql   ← creates the tables (Flyway)
 ```
 
-Later phases add `detection/`, `policy/`, `gateway/`, `provider/`, `security/`.
+Phase 1 added `detection/` (see [04-phase1-walkthrough.md](04-phase1-walkthrough.md)). Later phases add `policy/`, `gateway/`, `provider/`, `security/`.
 
 ---
 

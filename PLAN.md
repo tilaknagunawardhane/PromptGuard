@@ -7,7 +7,7 @@ Tick each box `[x]` when it is done. Every phase ends with code that **runs** an
 
 ---
 
-## Phase 0: Foundation (setup) ✅ *current*
+## Phase 0: Foundation (setup) ✅
 **Goal:** An empty but working Spring Boot app running in Docker with a PostgreSQL database.
 
 - [x] Phase plan (this file)
@@ -25,20 +25,22 @@ Tick each box `[x]` when it is done. Every phase ends with code that **runs** an
 
 ---
 
-## Phase 1: The detection engine (the heart of the project)
+## Phase 1: The detection engine (the heart of the project) ✅
 **Goal:** Given any text, find sensitive data and mask it in a reversible way.
 
-- [ ] `Detector` interface + one class per data type:
-  - [ ] `EmailDetector`
-  - [ ] `PhoneDetector`
-  - [ ] `CreditCardDetector` (with **Luhn check**, so random numbers are not flagged)
-  - [ ] `ApiKeyDetector` (OpenAI / AWS / GitHub key patterns)
-  - [ ] `NationalIdDetector`
-- [ ] `Detection` record (type, start, end, value)
-- [ ] `MaskingService`: replaces values with tokens like `<EMAIL_1>` and keeps a token map
-- [ ] `UnmaskingService`: puts the real values back into the AI response
-- [ ] `POST /api/v1/scan` endpoint to test detection without calling any AI
-- [ ] Unit tests for every detector (JUnit 5)
+- [x] `Detector` interface + `RegexDetector` base class + one class per data type:
+  - [x] `EmailDetector`
+  - [x] `PhoneDetector`
+  - [x] `CreditCardDetector` (with **Luhn check**, so most random numbers are not flagged)
+  - [x] `ApiKeyDetector` (OpenAI / Anthropic / AWS / GitHub / Google / Slack / private keys)
+  - [x] `NationalIdDetector` (US SSN; add your country as an exercise)
+- [x] `Detection` record (type, start, end, value), with the value hidden in `toString()`
+- [x] `DetectionService`: runs all detectors, resolves overlaps, sorts
+- [x] `MaskingService.mask()`: replaces values with tokens like `<EMAIL_1>` and keeps a token map
+- [x] `MaskingService.unmask()`: puts the real values back into the AI response
+- [x] `POST /api/v1/scan` endpoint to test detection without calling any AI
+- [x] Unit tests for every detector + services + web test (64 tests total)
+- [x] Walkthrough: [docs/04-phase1-walkthrough.md](docs/04-phase1-walkthrough.md)
 
 **What you learn:** interfaces, polymorphism, Strategy pattern, regex, `List`/`Map`, records, unit testing.
 

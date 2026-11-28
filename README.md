@@ -3,7 +3,7 @@
 **A privacy firewall between employees and AI tools.**
 PromptGuard sits between your company and AI providers (OpenAI, Claude, Gemini). It masks sensitive data before it leaves the company, restores it in the AI's answer, enforces budgets, and keeps a full audit trail. It's a drop-in replacement for the OpenAI API.
 
-> Status: **Phase 0 done** (foundation). See [PLAN.md](PLAN.md) for all phases.
+> Status: **Phase 1 done** (detection engine). See [PLAN.md](PLAN.md) for all phases.
 
 ---
 
@@ -37,15 +37,23 @@ Invoke-RestMethod http://localhost:8080/api/v1/teams
 | POST | `/api/v1/teams` | 201 created · 400 invalid · 409 duplicate |
 | GET | `/api/v1/teams` | 200 list |
 | GET | `/api/v1/teams/{id}` | 200 · 404 not found |
+| POST | `/api/v1/scan` | 200 masked text + what was found · 400 blank text |
+
+```powershell
+# watch sensitive data get masked
+Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/scan -ContentType 'application/json' -Body '{"text":"Email john@acme.com, card 4111 1111 1111 1111"}'
+```
 
 ## Learning docs
 1. [Java basics for this project](docs/01-java-basics.md)
 2. [Architecture: how everything connects](docs/02-architecture.md)
 3. [Phase 0 code walkthrough](docs/03-phase0-walkthrough.md)
+4. [Phase 1 walkthrough: detection engine](docs/04-phase1-walkthrough.md)
 
 ## Project structure
 ```
 src/main/java/com/promptguard/
+├── detection/    detectors, detection + masking engine
 ├── controller/   HTTP endpoints
 ├── service/      business logic
 ├── repository/   database access
